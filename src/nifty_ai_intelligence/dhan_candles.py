@@ -5,7 +5,9 @@ from datetime import datetime, time
 from math import isfinite
 from zoneinfo import ZoneInfo
 
-import requests
+from typing import Any
+
+from .dhan_http import DhanHTTPError, DhanHTTPSession
 import threading
 import time as time_module
 
@@ -44,14 +46,14 @@ class DhanCandleDataClient:
         client_id: str,
         access_token: str,
         *,
-        session: requests.Session | None = None,
+        session: Any | None = None,
         timeout: int = 15,
     ):
         if not client_id.strip() or not access_token.strip():
             raise ValueError("DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN are required")
         self._client_id = client_id.strip()
         self._token = access_token.strip()
-        self._session = session or requests.Session()
+        self._session = session or DhanHTTPSession()
         self._timeout = timeout
 
     def get_intraday_candles(
@@ -104,7 +106,7 @@ class DhanCandleDataClient:
             result = response.json()
         except CandleDataError:
             raise
-        except (requests.RequestException, ValueError) as exc:
+        except (DhanHTTPError, ValueError) as exc:
             raise CandleDataError(f"Dhan intraday candle request failed ({type(exc).__name__})") from exc
 
         if not isinstance(result, dict) or str(result.get("status", "")).lower() != "success":

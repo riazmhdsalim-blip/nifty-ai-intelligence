@@ -74,7 +74,7 @@ The prepared Render blueprint sets `PAPER_TRADING_ENABLED=true` and `PAPER_KILL_
 
 Paper fills are conservative: buys fill at the ask plus 10 bps simulated slippage; exits fill at the bid minus 10 bps, rounded to the exchange tick size. The simulator defaults to a 20% premium stop, 35% premium target, 90-minute maximum holding time, and a 15:20 IST session exit where an active two-sided market quote is available. It permits one open position at a time, up to three entries per day, and a 15-minute re-entry cooldown. The default maximum order value and daily loss budget are each ₹15,000. All settings are configurable with `PAPER_*` environment variables; see `.env.example`.
 
-These are initial simulator settings, not a recommendation or a validated profitable strategy. The option-chain API does not provide a per-contract exchange timestamp, so the engine uses the local API-response receipt time, requires NSE `NORMAL_OPEN`, and checks live two-sided bid/ask depth. It never fabricates an exit fill while the exchange is closed. Open positions, marks, exits, risk rejections and the kill-switch state are persisted in the SQLite journal and recovered after restart.
+These are initial simulator settings, not a recommendation or a validated profitable strategy. The option-chain API does not provide a per-contract exchange timestamp, so the engine uses the local API-response receipt time, requires NSE `NORMAL_OPEN`, and checks live two-sided bid/ask depth. It never fabricates an exit fill while the exchange is closed. A separate 5-second position supervisor monitors open paper positions independently of the 52-instrument snapshot/Judge loop, so incomplete constituent data does not suspend an existing position's exit checks. Open positions, marks, exits, risk rejections and the kill-switch state are persisted in the SQLite journal and recovered after restart. Full quote snapshots and Judge evaluations are throttled to 30 seconds, while raw feed-health journal entries are sampled every 60 seconds to control persistent-disk usage.
 
 ### Paper operations
 
@@ -99,4 +99,4 @@ The cloud service includes a private historical backtest endpoint. It is disable
 
 The worker downloads 15-minute candles and prior daily closes for the NIFTY index and all 50 constituents, then validates timestamp completeness. It calibrates the initial thresholds on the first 70% of sessions and reports the final 30% as an untouched chronological holdout. It refuses to select a configuration unless there are at least 30 training trades.
 
-The result is a directional NIFTY underlying-price proxy only. It is not an options P&L backtest and does not authorise order execution. The service remains read-only.
+The result is a directional NIFTY underlying-price proxy only. It is not an options P&L backtest and does not authorise order execution. The historical backtest feature is read-only; the separate paper simulator creates simulated positions only.

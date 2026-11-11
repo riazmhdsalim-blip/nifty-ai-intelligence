@@ -58,6 +58,7 @@ Official NIFTY constituents + Upstox instrument master
 - One-shot snapshot collection command.
 - Upstox V3 WebSocket authorization, Protobuf decoding, and bounded reconnect loop with stable-connection retry accounting.
 - Live feed cache that builds a shared immutable quote snapshot only when all 52 required instruments have fresh provider-timestamped updates.
+- Read-only live monitor that journals feed-health events and complete snapshots to a local SQLite database; local runtime databases are excluded from Git.
 - Unit tests and GitHub Actions test workflow.
 
 ## Not yet implemented
@@ -83,13 +84,13 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Set `UPSTOX_ACCESS_TOKEN` in your local environment. Never paste it into chat or commit it to GitHub. Then run:
+Set `UPSTOX_ACCESS_TOKEN` in your local environment. Never paste it into chat or commit it to GitHub. For a continuous read-only WebSocket session, run:
 
 ```bash
-python -m nifty_ai_intelligence.collect_once
+python -m nifty_ai_intelligence.live_monitor
 ```
 
-The command writes a local `snapshot_check.json` and exits with a non-zero status if required data is incomplete or fails freshness checks. It does not place orders.
+The monitor writes durable feed events and validated market snapshots to `.data/agent_events.sqlite3`. It prints `SNAPSHOT_READY` only when the index, VIX, and all 50 constituents have valid, fresh provider timestamps. It does not place orders. For a one-shot REST quote check instead, run `python -m nifty_ai_intelligence.collect_once`.
 
 ## Data sources
 - Upstox Full Market Quotes V3 for quotes.

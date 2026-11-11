@@ -1,6 +1,6 @@
 # Dhan Cloud deployment readiness
 
-**Current status: adapter development branch only. No deployment, subscription, or credentials configured. Paper trading only.**
+**Current status: adapter development branch only. The user's Dhan Cloud account is connected and the ₹499 + GST Data APIs plan is active. No strategy deployment or Cloud execution has been started. Paper entries remain locked. No credentials are stored in the repository.**
 
 ## Dhan API configuration
 

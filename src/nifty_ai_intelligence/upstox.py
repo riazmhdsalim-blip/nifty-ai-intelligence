@@ -30,11 +30,14 @@ class UpstoxMarketDataClient:
             raise ValueError("At least one instrument key is required")
         if len(keys) > 500:
             raise ValueError("Upstox Full Market Quotes V3 supports at most 500 instruments per request")
+        # Use standard percent encoding: spaces become %20, not '+'.
+        encoded_keys = quote(",".join(keys), safe=",")
+        url = f"{self._base_url}/v3/market-quote/quotes?instrument_key={encoded_keys}"
         response = self._session.get(
-            f"{self._base_url}/v3/market-quote/quotes",
-            params={"instrument_key": ",".join(keys)},
+            url,
             headers={
                 "Accept": "application/json",
+                "Content-Type": "application/json",
                 "Authorization": f"Bearer {self._token}",
             },
             timeout=self._timeout,
@@ -44,8 +47,14 @@ class UpstoxMarketDataClient:
         try:
             response.raise_for_status()
             payload = response.json()
-        except (requests.RequestException, ValueError) as exc:
-            raise UpstoxAPIError(f"Upstox quote request failed: {exc}") from exc
+        except requests.RequestException as exc:
+            detail = response.text.strip()[:1000]
+            suffix = f"; response={detail}" if detail else ""
+            raise UpstoxAPIError(
+                f"Upstox quote request failed: HTTP {response.status_code}{suffix}"
+            ) from exc
+        except ValueError as exc:
+            raise UpstoxAPIError("Upstox returned a non-JSON quote response") from exc
         if not isinstance(payload, dict) or payload.get("status") != "success":
             raise UpstoxAPIError("Upstox returned an unsuccessful or unrecognised quote response")
         data = payload.get("data")

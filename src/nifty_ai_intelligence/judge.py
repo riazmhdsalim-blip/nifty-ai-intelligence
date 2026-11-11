@@ -96,10 +96,15 @@ def judge_reports(
             bear.confidence,
         )
 
+    if any("No completed aligned 15-minute candle set" in item for item in bull.evidence + bear.evidence):
+        wait_reason = "No completed aligned 15-minute candle set is available; mandatory intraday confirmation forces WAIT."
+    else:
+        wait_reason = "Neither independent agent found sufficient directional evidence."
+
     return JudgeDecision(
         Verdict.WAIT,
         snapshot.snapshot_id,
-        "Neither independent agent found sufficient directional evidence.",
+        wait_reason,
         bull.evidence,
         bear.evidence,
         max(bull.confidence, bear.confidence),

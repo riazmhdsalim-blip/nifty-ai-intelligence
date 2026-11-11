@@ -55,7 +55,7 @@ This first version analyses current quotes against previous close and requires c
 
 ## Historical backtesting: method and limits
 
-The cloud backtest uses one row per 15-minute candle for the NIFTY 50 index and each of its 50 constituents. The prior trading-session close is attached to every instrument row. A timestamp is rejected unless all 51 instruments are present exactly once and share the same interval.
+The cloud backtest uses one row per 15-minute candle for the NIFTY 50 index and each of its 50 constituents. The prior trading-session close is attached to every instrument row. A timestamp is rejected unless all 51 instruments are present exactly once and share the same interval. It currently applies the constituent list available at download time to the entire selected historical window. A window crossing a NIFTY rebalance can therefore contain survivorship/reconstitution bias; this is not a point-in-time historical index-universe backtest.
 
 Signals are evaluated only after a 15-minute bar is complete. A directional NIFTY proxy entry is simulated at the **next bar open**, with exits after 1, 2, or 4 bars. Trades are never carried overnight. Threshold calibration uses the first 70% of chronological trading sessions and scores the later 30% as an untouched holdout. The calibration grid contains 32 initial threshold combinations and requires at least 30 training trades for a candidate to qualify.
 

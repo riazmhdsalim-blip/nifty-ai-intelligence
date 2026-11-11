@@ -58,6 +58,7 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
     feed = DhanV2WebSocket(dhan_client_id, token, mode=os.getenv("DHAN_FEED_MODE", "full"))
     last_judge_at: datetime | None = None
     last_candle_timestamp: datetime | None = None
+    last_candle_check_boundary: datetime | None = None
     print("Dhan live monitor started. Existing Bull/Bear/Judge rules retained. Broker order submission is disabled.")
 
     supervisor = asyncio.create_task(_paper_position_supervisor(paper_engine)) if settings.enabled else None
@@ -78,16 +79,15 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
             # Refresh aligned 15m data only after a new 15-minute boundary has closed.
             minute = local_now.minute
             boundary = local_now.replace(minute=(minute // 15) * 15, second=0, microsecond=0)
-            expected_close = boundary.replace(tzinfo=INDIA_TZ)
-            if local_now >= boundary and (
-                last_candle_timestamp is None or expected_close > last_candle_timestamp
-            ):
+            check_boundary = boundary.replace(tzinfo=INDIA_TZ)
+            if last_candle_check_boundary != check_boundary:
+                last_candle_check_boundary = check_boundary
                 try:
                     bar = await asyncio.to_thread(
                         collect_latest_aligned_15m,
                         lambda: DhanCandleDataClient(dhan_client_id, token),
                         instruments,
-                        now=event.received_at,
+                        now=local_now,
                         expected_timestamp=None,
                     )
                     if bar.candle_timestamp != last_candle_timestamp:

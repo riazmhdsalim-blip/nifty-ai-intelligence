@@ -67,10 +67,10 @@ Upstox documents 15-minute historical candles from January 2022, with a maximum 
 
 A valid, approved Upstox access token must be active with at least 30 minutes remaining. The authenticated endpoint accepts a JSON body with `start_date` and `end_date`, spanning no more than 31 calendar days and not earlier than January 2022:
 
-- `POST /admin/backtest` with header `X-Admin-Secret` set to the same private `UPSTOX_WEBHOOK_SECRET` stored in Render.
-- `GET /admin/backtest/status` with the same header to retrieve progress and the completed walk-forward result.
+- `POST /admin/backtest` with header `X-Admin-Secret` set to the separate private `NIFTY_ADMIN_SECRET` stored in Render.
+- `GET /admin/backtest/status` with the same admin header to retrieve progress and the completed walk-forward result.
 
-The admin secret is sent in a header, not in the URL. The endpoint only downloads candles and records research results; it cannot place orders. The cloud service is still **not activated**, so no market-history data has been downloaded or backtested yet.
+The separate `NIFTY_ADMIN_SECRET` is sent in the admin header, not in the URL; never reuse the Upstox notifier secret for admin access. The endpoint only downloads candles and records research results; it cannot place orders. The cloud service is still **not activated**, so no market-history data has been downloaded or backtested yet.
 
 ## Cloud operation (prepared, not activated)
 
@@ -81,7 +81,7 @@ This is **semi-automated authentication**, not automatic credential bypass: Upst
 Before activation:
 
 1. Create the cloud service from `render.yaml` in Render. It selects a paid Starter web service and a 1 GB persistent disk.
-2. Add `UPSTOX_CLIENT_ID`, `UPSTOX_CLIENT_SECRET`, and a strong random `UPSTOX_WEBHOOK_SECRET` as Render secrets. Do not put them in GitHub or this repository.
+2. Add `UPSTOX_CLIENT_ID`, `UPSTOX_CLIENT_SECRET`, a strong random `UPSTOX_WEBHOOK_SECRET`, and a separate strong random `NIFTY_ADMIN_SECRET` as Render secrets. Do not put them in GitHub or this repository.
 3. Configure the Upstox Developer App's notifier URL as `https://YOUR-SERVICE-DOMAIN/upstox/notifier/YOUR-WEBHOOK-SECRET`.
 4. Confirm the service health endpoint is working, then approve the daily Upstox token request from the Upstox app/WhatsApp notification.
 

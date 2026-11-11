@@ -1,6 +1,6 @@
 # Cloud deployment runbook
 
-This runbook deploys the current read-only feed monitor. It does not enable trading.
+This runbook deploys the NIFTY market-data monitor and an automated **paper-only** options simulator. It does not enable real broker order execution.
 
 ## Important Upstox authentication behaviour
 
@@ -43,18 +43,40 @@ This approval step is required by Upstox. It does not require the user's laptop,
 | `UPSTOX_WEBHOOK_SECRET` | Random secret used in the notifier URL path |
 | `UPSTOX_TOKEN_REQUEST_TIME` | Daily request time in India time; default `08:40` |
 | `NIFTY_EVENT_DB` | Persistent SQLite journal path; set by blueprint |
+| `PAPER_TRADING_ENABLED` | Paper-only simulator switch; blueprint sets `true` |
+| `PAPER_KILL_SWITCH` | Persistent admin kill switch is separate; blueprint default `false` |
+
 
 ## Current limits
 
-- This version monitors market data only. It cannot place, modify, or cancel orders.
+- This version can simulate options orders and manage paper positions only. It cannot place, modify, or cancel broker orders.
 - The daily scheduler currently skips weekends but does not yet apply an NSE holiday calendar.
 - If the user rejects or misses a token request, the feed remains inactive. No stale token is reused.
 - The notifier endpoint is protected by a high-entropy secret path and checks the configured app ID and token timestamps. Upstox's documented webhook payload does not describe a message-signature header; protect the URL as a credential.
 - The persistent disk is required because Render otherwise uses an ephemeral filesystem.
-- Never enable live execution from this deployment until separate paper-trading, reconciliation, risk, recovery, and operational verification stages are complete.
+- Live execution is not implemented or available from this deployment. Do not add broker-order permissions to the paper engine.
 
 
-The cloud service runs the quote WebSocket monitor and the 15-minute candle monitor side by side. Every completed bar is collected for NIFTY plus all 50 constituents; unfinished, stale, missing, or timestamp-misaligned bars are rejected. The live Judge requires a recent aligned 15-minute bar plus aligned daily quote/breadth evidence; until the first completed candle is available, the Judge returns WAIT.
+The cloud service runs the quote WebSocket monitor, 15-minute candle monitor, and paper-trading engine. Every completed bar is collected for NIFTY plus all 50 constituents; unfinished, stale, missing, or timestamp-misaligned bars are rejected. The live Judge requires a recent aligned 15-minute bar plus aligned daily quote/breadth evidence; until the first completed candle is available, the Judge returns WAIT.
+
+## Paper trading (enabled by default)
+
+The prepared Render blueprint sets `PAPER_TRADING_ENABLED=true` and `PAPER_KILL_SWITCH=false`. The paper engine selects a liquid NIFTY option from the Upstox option contracts/chain, checks delta, spread, displayed depth, volume, OI, expiry and underlying-spot consistency, then applies the independent risk engine. It simulates one lot per entry by default.
+
+Paper fills are conservative: buys fill at the ask plus 10 bps simulated slippage; exits fill at the bid minus 10 bps, rounded to the exchange tick size. The simulator defaults to a 20% premium stop, 35% premium target, 90-minute maximum holding time, and a 15:20 IST session exit where an active two-sided market quote is available. It permits one open position at a time, up to three entries per day, and a 15-minute re-entry cooldown. The default maximum order value and daily loss budget are each ₹15,000. All settings are configurable with `PAPER_*` environment variables; see `.env.example`.
+
+These are initial simulator settings, not a recommendation or a validated profitable strategy. The option-chain API does not provide a per-contract exchange timestamp, so the engine uses the local API-response receipt time, requires NSE `NORMAL_OPEN`, and checks live two-sided bid/ask depth. It never fabricates an exit fill while the exchange is closed. Open positions, marks, exits, risk rejections and the kill-switch state are persisted in the SQLite journal and recovered after restart.
+
+### Paper operations
+
+All admin operations require the `X-Admin-Secret` header set to the separate `NIFTY_ADMIN_SECRET` value.
+
+- `GET /admin/paper/status` — open positions, entries today, closed trades, realised/unrealised P&L, and kill-switch state.
+- `GET /admin/paper/trades?limit=100` — recent simulated trade history.
+- `POST /admin/paper/kill-switch` with JSON `{"active":true}` — block new paper entries. Existing positions remain monitored for exits.
+- `POST /admin/paper/kill-switch` with JSON `{"active":false}` — restore new paper entries, subject to all market and risk gates.
+
+The paper simulator never calls Upstox place, modify, or cancel order endpoints. `orders_enabled` remains false. Live execution is a separate, unimplemented and disabled stage.
 
 ## Historical backtest after deployment
 

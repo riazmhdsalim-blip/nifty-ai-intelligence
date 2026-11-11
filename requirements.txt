@@ -1,5 +1,2 @@
-requests==2.33.1
-websockets>=12,<14
-protobuf>=4.25.3,<6
-fastapi>=0.115,<1
-uvicorn>=0.30,<1
+# Dhan Cloud strategy runtime only. HTTP uses Python's standard library.
+websockets==17.4

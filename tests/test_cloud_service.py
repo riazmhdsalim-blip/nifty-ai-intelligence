@@ -1,6 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
-from nifty_ai_intelligence.cloud_service import CloudRuntime
+import pytest
+
+from nifty_ai_intelligence.cloud_service import CloudRuntime, validate_backtest_dates
 
 
 def test_pending_upstox_approval_is_not_requested_twice_same_day(monkeypatch, tmp_path):
@@ -55,8 +57,6 @@ def test_failed_upstox_approval_request_has_five_minute_retry_cooldown(monkeypat
     assert runtime._request_already_made(today) is False
 
 
-from datetime import date
-from nifty_ai_intelligence.cloud_service import validate_backtest_dates
 
 
 def test_cloud_backtest_accepts_supported_31_calendar_day_window():

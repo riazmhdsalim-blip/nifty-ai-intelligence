@@ -82,3 +82,10 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - Option Chain: https://dhanhq.co/docs/v2/option-chain/
 - Instrument List: https://dhanhq.co/docs/v2/instruments/
 - Market Quote: https://dhanhq.co/docs/v2/market-quote/
+
+## NSE market-status source assessment
+
+- NSE's official Market Timings & Holidays page publishes the equity/F&O session hours and the exchange holiday calendar, including special-session notices. This is a valid primary source for a maintained calendar, but its public page is a web page, not a documented stable machine-readable market-status API.
+- NSE's official Live Equity Market page displays a current status string such as “Normal Market is Closed” with an as-of timestamp. This is useful as an independent operational reference, but no stable public API contract, authentication policy, response schema or uptime guarantee was established in this review.
+- Therefore these pages are not yet wired into the trading engine. Do not scrape an undocumented internal endpoint or infer OPEN from weekday/time. Until a stable, approved machine-readable source and stale-data policy are tested, the market-status adapter remains UNKNOWN and the paper engine stays fail-closed.
+- Candidate primary references: https://www.nseindia.com/resources/exchange-communication-holidays and https://www.nseindia.com/market-data/live-equity-market.

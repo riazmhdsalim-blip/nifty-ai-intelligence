@@ -23,6 +23,10 @@ def validate_snapshot(snapshot: MarketSnapshot, *, now: datetime | None = None,
     for quote in (snapshot.index_quote, *snapshot.constituent_quotes):
         if quote.observed_at.tzinfo is None:
             errors.append(f"{quote.instrument_key}: quote timestamp is not timezone-aware")
-        elif (current - quote.observed_at).total_seconds() > max_age_seconds:
-            errors.append(f"{quote.instrument_key}: quote is stale")
+        else:
+            quote_age = (current - quote.observed_at).total_seconds()
+            if quote_age < -2:
+                errors.append(f"{quote.instrument_key}: quote timestamp is unexpectedly in the future")
+            elif quote_age > max_age_seconds:
+                errors.append(f"{quote.instrument_key}: quote is stale")
     return tuple(dict.fromkeys(errors))

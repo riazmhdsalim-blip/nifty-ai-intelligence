@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from .cloud_auth import ApprovedToken, TokenApprovalError, request_token_approval, validate_approved_token
 from .event_store import SQLiteEventStore
 from .live_monitor import run as run_live_monitor
+from .fifteen_minute_monitor import run_fifteen_minute_monitor
 
 LOGGER = logging.getLogger("nifty_ai_intelligence.cloud")
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
@@ -121,7 +122,17 @@ class CloudRuntime:
                 remaining = (token.expires_at - datetime.now(timezone.utc)).total_seconds()
                 try:
                     await asyncio.wait_for(
-                        run_live_monitor(access_token=token.access_token, database_path=self.database_path),
+                        asyncio.gather(
+                            run_live_monitor(
+                                access_token=token.access_token,
+                                database_path=self.database_path,
+                            ),
+                            run_fifteen_minute_monitor(
+                                access_token=token.access_token,
+                                database_path=self.database_path,
+                                expires_at=token.expires_at,
+                            ),
+                        ),
                         timeout=max(1, remaining),
                     )
                     return

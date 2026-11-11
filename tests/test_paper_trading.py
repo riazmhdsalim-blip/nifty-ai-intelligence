@@ -1,0 +1,207 @@
+from datetime import datetime, timedelta, timezone
+
+from nifty_ai_intelligence.event_store import SQLiteEventStore
+from nifty_ai_intelligence.models import (
+    InstrumentQuote,
+    JudgeDecision,
+    MarketSnapshot,
+    Verdict,
+)
+from nifty_ai_intelligence.options import (
+    OptionChainSnapshot,
+    OptionContract,
+    OptionQuote,
+)
+from nifty_ai_intelligence.paper_trading import PaperSettings, PaperTradingEngine
+
+
+NOW = datetime(2026, 11, 11, 4, 30, tzinfo=timezone.utc)
+EXPIRY = "2026-11-26"
+
+
+def make_snapshot(snapshot_id="paper-snapshot", now=NOW):
+    index = InstrumentQuote("NSE_INDEX|Nifty 50", 24000, 23900, 100000, now)
+    stocks = tuple(
+        InstrumentQuote(f"NSE_EQ|STOCK{i:02d}", 101, 100, 10000, now)
+        for i in range(50)
+    )
+    return MarketSnapshot(
+        snapshot_id=snapshot_id,
+        created_at=now,
+        market="NIFTY 50",
+        index_quote=index,
+        constituent_quotes=stocks,
+        india_vix=14.0,
+        required_data_complete=True,
+    )
+
+
+def make_quote(key, delta, now, bid=100.0, ask=100.05):
+    return OptionQuote(
+        instrument_key=key,
+        expiry=EXPIRY,
+        strike_price=24000,
+        option_type="CE" if delta > 0 else "PE",
+        underlying_spot_price=24000,
+        ltp=(bid + ask) / 2,
+        bid_price=bid,
+        ask_price=ask,
+        bid_quantity=500,
+        ask_quantity=500,
+        volume=10000,
+        open_interest=25000,
+        delta=delta,
+        gamma=0.001,
+        theta=-10,
+        vega=5,
+        implied_volatility=15,
+        observed_at=now,
+    )
+
+
+def make_chain(now, *, call_bid=100.0, call_ask=100.05):
+    return OptionChainSnapshot(
+        expiry=EXPIRY,
+        underlying_spot_price=24000,
+        quotes={
+            "NSE_FO|CALL": make_quote("NSE_FO|CALL", 0.65, now, call_bid, call_ask),
+            "NSE_FO|PUT": make_quote("NSE_FO|PUT", -0.65, now, 100.0, 100.05),
+        },
+        observed_at=now,
+    )
+
+
+class FakeOptions:
+    def __init__(self, now=NOW):
+        self.now = now
+        self.chain = make_chain(now)
+        self.status = "NORMAL_OPEN"
+        self.chain_calls = 0
+        self.contracts = (
+            OptionContract("NSE_FO|CALL", "NIFTY 24000 CE", EXPIRY, 24000, "CE", 25, 0.05, 1800),
+            OptionContract("NSE_FO|PUT", "NIFTY 24000 PE", EXPIRY, 24000, "PE", 25, 0.05, 1800),
+        )
+
+    def get_market_status(self, exchange="NSE"):
+        return self.status
+
+    def get_option_contracts(self, underlying_key="NSE_INDEX|Nifty 50", expiry_selector="current_week"):
+        return self.contracts
+
+    def get_option_chain(self, expiry, underlying_key="NSE_INDEX|Nifty 50"):
+        self.chain_calls += 1
+        return self.chain
+
+
+def settings(**overrides):
+    values = {
+        "enabled": True,
+        "max_quantity": 150,
+        "max_premium_per_unit": 500,
+        "max_order_value": 15000,
+        "max_daily_loss": 15000,
+        "min_open_interest": 10000,
+        "min_volume": 1000,
+        "min_top_level_quantity": 100,
+        "max_spread_pct": 3,
+        "stop_loss_pct": 20,
+        "take_profit_pct": 35,
+        "slippage_bps": 10,
+        "management_interval_seconds": 5,
+    }
+    values.update(overrides)
+    return PaperSettings(**values)
+
+
+def test_paper_engine_opens_one_lot_without_broker_orders_and_recovers(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+
+    outcome = engine.process_snapshot(snapshot, decision, now=NOW)[0]
+
+    assert outcome.action == "opened"
+    assert outcome.quantity == 25
+    status = engine.status()
+    assert status["mode"] == "PAPER_ONLY"
+    assert status["open_position_count"] == 1
+    assert status["orders_sent_to_broker"] == 0
+    recovered = PaperTradingEngine(SQLiteEventStore(tmp_path / "paper.sqlite3"), options, settings=settings())
+    assert recovered.status()["open_position_count"] == 1
+
+
+def test_paper_engine_uses_bid_for_exit_and_persists_realised_pnl(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+    opened = engine.process_snapshot(snapshot, decision, now=NOW)[0]
+    assert opened.action == "opened"
+
+    later = NOW + timedelta(seconds=6)
+    options.chain = make_chain(later, call_bid=140.0, call_ask=140.10)
+    result = engine.process_snapshot(
+        make_snapshot("next-snapshot", later),
+        JudgeDecision(Verdict.WAIT, "next-snapshot", "Wait"),
+        now=later,
+    )[0]
+
+    assert result.action == "closed"
+    assert result.pnl is not None and result.pnl > 0
+    status = engine.status()
+    assert status["open_position_count"] == 0
+    assert status["closed_trades_today"] == 1
+    assert status["realised_pnl_today"] > 0
+    assert engine.history()[0]["exit_reason"] == "TARGET"
+
+
+def test_kill_switch_blocks_new_paper_entries_but_keeps_system_paper_only(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    engine.set_kill_switch(True)
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+
+    result = engine.process_snapshot(snapshot, decision, now=NOW)[0]
+    assert result.action == "rejected"
+    assert "kill switch" in result.reason.lower()
+    assert engine.status()["kill_switch_active"] is True
+    assert engine.status()["orders_sent_to_broker"] == 0
+
+
+def test_no_paper_entry_when_market_is_closed(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    options.status = "NORMAL_CLOSE"
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+
+    result = engine.process_snapshot(snapshot, decision, now=NOW)[0]
+    assert result.action == "rejected"
+    assert "session gate" in result.reason.lower() or "market closed" in result.reason.lower()
+    assert engine.status()["open_position_count"] == 0
+
+
+def test_paper_engine_never_reuses_same_snapshot_after_entry_and_exit(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+    engine.process_snapshot(snapshot, decision, now=NOW)
+
+    later = NOW + timedelta(seconds=6)
+    options.chain = make_chain(later, call_bid=140.0, call_ask=140.10)
+    engine.process_snapshot(
+        make_snapshot("new-snap", later),
+        JudgeDecision(Verdict.WAIT, "new-snap", "Wait"),
+        now=later,
+    )
+    result = engine.process_snapshot(snapshot, decision, now=later + timedelta(seconds=10))[0]
+    assert result.action == "duplicate"
+    assert engine.status()["entries_today"] == 1

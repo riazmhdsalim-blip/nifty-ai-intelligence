@@ -22,10 +22,10 @@ GOOD_CONTEXT = RiskContext(
 )
 GOOD_ORDER = OrderProposal(
     side=OptionSide.CALL,
-    quantity=25,
+    quantity=10,
     premium=100,
     stop_loss_premium=80,
-    estimated_worst_case_loss=500,
+    estimated_worst_case_loss=1_000,
 )
 
 

@@ -15,11 +15,18 @@ class SnapshotBuildError(RuntimeError):
 
 
 def _find_quote(data: Mapping[str, Any], instrument_key: str) -> Mapping[str, Any] | None:
+    # Full Market Quotes V3 keys its response by EXCHANGE:SYMBOL, while the
+    # requested instrument key uses EXCHANGE|SYMBOL. Upstox also returns the
+    # original instrument key in each quote's instrument_token field.
+    response_key = instrument_key.replace("|", ":", 1)
+    direct = data.get(response_key)
+    if isinstance(direct, dict):
+        token = direct.get("instrument_token")
+        if token in (None, instrument_key):
+            return direct
     direct = data.get(instrument_key)
     if isinstance(direct, dict):
         return direct
-    # V3 examples may use an exchange:symbol key. Match only when an explicit
-    # instrument_token in the quote confirms the requested instrument key.
     for candidate in data.values():
         if isinstance(candidate, dict) and candidate.get("instrument_token") == instrument_key:
             return candidate

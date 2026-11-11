@@ -213,7 +213,7 @@ class CloudRuntime:
             if self.token is token:
                 self.token = None
 
-    async def _run_backtest(self, run_id: str, start_date: date, end_date: date) -> None:
+    async def _run_backtest(self, run_id: str, start_date: date, end_date: date, approved_token: ApprovedToken) -> None:
         def update_state(value: dict[str, Any]) -> None:
             self.backtest_state = value
 
@@ -230,7 +230,7 @@ class CloudRuntime:
         )
         try:
             result = await run_cloud_historical_backtest(
-                access_token=self.token.access_token if self.token else "",
+                access_token=approved_token.access_token,
                 database_path=self.database_path,
                 start_date=start_date,
                 end_date=end_date,
@@ -268,6 +268,7 @@ class CloudRuntime:
             raise RuntimeError("A valid Upstox approval token is not active")
         if self.backtest_task and not self.backtest_task.done():
             raise RuntimeError("A historical backtest is already running")
+        approved_token = self.token
         run_id = str(uuid4())
         self.backtest_state = {
             "status": "queued",
@@ -275,7 +276,9 @@ class CloudRuntime:
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
         }
-        self.backtest_task = asyncio.create_task(self._run_backtest(run_id, start_date, end_date))
+        self.backtest_task = asyncio.create_task(
+            self._run_backtest(run_id, start_date, end_date, approved_token)
+        )
         return run_id
 
     def status(self) -> dict[str, Any]:

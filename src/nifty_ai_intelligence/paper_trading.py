@@ -14,7 +14,7 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
-from .event_store import EventStoreError, SQLiteEventStore
+from .event_store import EventStore, EventStoreError
 from .models import JudgeDecision, MarketSnapshot, Verdict
 from .options import OptionChainSnapshot, OptionContract, OptionQuote, UpstoxOptionsClient
 from .risk import (
@@ -159,7 +159,7 @@ class PaperTradingEngine:
 
     def __init__(
         self,
-        store: SQLiteEventStore,
+        store: EventStore,
         options_client: UpstoxOptionsClient | None,
         *,
         settings: PaperSettings | None = None,

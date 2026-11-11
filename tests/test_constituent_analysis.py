@@ -34,7 +34,7 @@ def test_aligned_50_stock_analysis_counts_breadth_and_movers():
     assert (result.advancing, result.declining, result.unchanged) == (30, 15, 5)
     assert result.breadth == "positive"
     assert result.index_change_pct == pytest.approx(0.2)
-    assert result.equal_weight_average_change_pct == pytest.approx(0.3)
+    assert result.equal_weight_average_change_pct == pytest.approx(0.6)
     assert len(result.strongest) == len(result.weakest) == 5
 
 

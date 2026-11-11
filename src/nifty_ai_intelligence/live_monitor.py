@@ -37,8 +37,8 @@ def _snapshot_payload(snapshot: MarketSnapshot) -> dict:
     }
 
 
-async def run() -> None:
-    token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
+async def run(*, access_token: str | None = None, database_path: str | None = None) -> None:
+    token = (access_token or os.getenv("UPSTOX_ACCESS_TOKEN", "")).strip()
     if not token:
         raise SystemExit(
             "Set UPSTOX_ACCESS_TOKEN in your local environment. Never paste it into chat or GitHub."
@@ -46,8 +46,8 @@ async def run() -> None:
 
     instruments = await asyncio.to_thread(resolve_nifty50_instruments)
     builder = LiveFeedSnapshotBuilder(instruments)
-    database_path = os.getenv("NIFTY_EVENT_DB", ".data/agent_events.sqlite3")
-    store = SQLiteEventStore(Path(database_path))
+    journal_path = database_path or os.getenv("NIFTY_EVENT_DB", ".data/agent_events.sqlite3")
+    store = SQLiteEventStore(Path(journal_path))
     session_id = str(uuid4())
     store.append(
         "monitor_started",

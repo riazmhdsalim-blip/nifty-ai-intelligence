@@ -68,3 +68,23 @@ def test_index_packet_is_kept_opaque_until_dhan_documents_its_layout():
     assert "ltt" not in decoded
     assert "previous_close" not in decoded
 
+
+
+def test_websocket_subscription_contains_only_the_50_equity_constituents():
+    from nifty_ai_intelligence.dhan_instruments import DhanInstrument, DhanInstrumentSet
+    from nifty_ai_intelligence.dhan_websocket import websocket_subscribed_instruments
+
+    instruments = DhanInstrumentSet(
+        DhanInstrument("IDX_I", "13", "NIFTY 50", "INDEX"),
+        DhanInstrument("IDX_I", "21", "INDIA VIX", "INDEX"),
+        tuple(
+            DhanInstrument("NSE_EQ", str(1000 + i), f"STOCK{i:02d}", "EQUITY")
+            for i in range(50)
+        ),
+    )
+
+    subscribed = websocket_subscribed_instruments(instruments)
+
+    assert len(subscribed) == 50
+    assert all(item.exchange_segment == "NSE_EQ" for item in subscribed)
+    assert {item.security_id for item in subscribed} == {str(1000 + i) for i in range(50)}

@@ -13,7 +13,7 @@ from math import isfinite
 from typing import Callable
 
 from .candles import Candle, UpstoxCandleDataClient
-from .constituent_analysis import FifteenMinuteAnalysis, analyse_aligned_15m
+from .constituent_analysis import FifteenMinuteAnalysis, StockMove, analyse_aligned_15m
 from .instruments import InstrumentSet
 
 
@@ -153,7 +153,7 @@ def fifteen_minute_payload(bar: CollectedFifteenMinuteBar) -> dict:
         "breadth": result.breadth,
         "equal_weight_average_change_pct": result.equal_weight_average_change_pct,
         "strongest": [
-            {"symbol": item.symbol, "change_pct": item.change_pct}
+            {"symbol": item.symbol, "open": item.open, "close": item.close, "change_pct": item.change_pct}
             for item in result.strongest
         ],
         "weakest": [
@@ -161,3 +161,56 @@ def fifteen_minute_payload(bar: CollectedFifteenMinuteBar) -> dict:
             for item in result.weakest
         ],
     }
+
+
+def fifteen_minute_analysis_from_payload(payload: dict) -> FifteenMinuteAnalysis:
+    """Rehydrate a previously journalled aligned bar without inventing missing values."""
+    if not isinstance(payload, dict):
+        raise ValueError("15-minute payload must be an object")
+
+    def moves(field: str) -> tuple[StockMove, ...]:
+        rows = payload.get(field)
+        if not isinstance(rows, list):
+            raise ValueError(f"{field} must be a list")
+        result: list[StockMove] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(f"{field} contains an invalid item")
+            result.append(
+                StockMove(
+                    symbol=str(row["symbol"]),
+                    open=float(row["open"]),
+                    close=float(row["close"]),
+                    change_pct=float(row["change_pct"]),
+                )
+            )
+        return tuple(result)
+
+    timestamp = datetime.fromisoformat(str(payload["candle_timestamp"]))
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("candle_timestamp must be timezone-aware")
+    advancing = int(payload["advancing"])
+    declining = int(payload["declining"])
+    unchanged = int(payload["unchanged"])
+    if min(advancing, declining, unchanged) < 0 or advancing + declining + unchanged != 50:
+        raise ValueError("15-minute breadth counts must be non-negative and total 50")
+    values = (
+        float(payload["index_open"]),
+        float(payload["index_close"]),
+        float(payload["index_change_pct"]),
+        float(payload["equal_weight_average_change_pct"]),
+    )
+    if not all(isfinite(value) for value in values) or min(values[:2]) <= 0:
+        raise ValueError("15-minute OHLC/percentage values must be finite and prices positive")
+    return FifteenMinuteAnalysis(
+        timestamp=timestamp,
+        index_open=values[0],
+        index_close=values[1],
+        index_change_pct=values[2],
+        advancing=advancing,
+        declining=declining,
+        unchanged=unchanged,
+        equal_weight_average_change_pct=values[3],
+        strongest=moves("strongest"),
+        weakest=moves("weakest"),
+    )

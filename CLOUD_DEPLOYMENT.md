@@ -51,3 +51,6 @@ This approval step is required by Upstox. It does not require the user's laptop,
 - The notifier endpoint is protected by a high-entropy secret path and checks the configured app ID and token timestamps. Upstox's documented webhook payload does not describe a message-signature header; protect the URL as a credential.
 - The persistent disk is required because Render otherwise uses an ephemeral filesystem.
 - Never enable live execution from this deployment until separate paper-trading, reconciliation, risk, recovery, and operational verification stages are complete.
+
+
+The cloud service runs the quote WebSocket monitor and the 15-minute candle monitor side by side. Every completed bar is collected for NIFTY plus all 50 constituents; unfinished, stale, missing, or timestamp-misaligned bars are rejected. The live Judge requires a recent aligned 15-minute bar plus aligned daily quote/breadth evidence; until the first completed candle is available, the Judge returns WAIT.

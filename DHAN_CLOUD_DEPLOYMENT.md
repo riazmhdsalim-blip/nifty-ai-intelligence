@@ -78,3 +78,18 @@ No Cloud deployment, account activation, subscription, database, credential or p
 - https://dhanhq.co/docs/v2/live-market-feed/
 - https://dhanhq.co/docs/v2/option-chain/
 - https://dhanhq.co/docs/v2/annexure/
+
+
+## Dhan Cloud upload package
+
+Upload a ZIP whose top level contains:
+
+- `main.py`
+- `requirements.txt`
+- the complete `src/nifty_ai_intelligence/` package
+
+The repository's Dhan migration branch now contains this launcher and dependency file. Dhan Cloud replaces the documented `{{CLIENT_ID}}` and `{{ACCESS_TOKEN}}` global-variable placeholders in `main.py`; do not paste credentials into the source, GitHub, or chat. The launcher starts `nifty_ai_intelligence.dhan_live_monitor` directly.
+
+The first-launch launcher forcibly sets `PAPER_KILL_SWITCH=true`. This is intentional: the first authenticated session is for connectivity and data validation, not simulated entries. Keep that lock in place until an authoritative NSE session-status solution and durable event-store/restart recovery have been verified. Dhan's option-chain limit is one unique request every three seconds; the adapter rate-limits this endpoint accordingly.
+
+This package starts the Dhan strategy monitor only. It does not start the separate FastAPI dashboard. The existing Render/Docker dashboard configuration remains the Upstox service and is not silently redirected to Dhan by this migration branch.

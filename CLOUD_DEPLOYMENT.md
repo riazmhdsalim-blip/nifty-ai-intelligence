@@ -20,7 +20,7 @@ This approval step is required by Upstox. It does not require the user's laptop,
 1. Sign in to Render and select **New → Blueprint**.
 2. Connect the private GitHub repository `riazmhdsalim-blip/nifty-ai-intelligence`.
 3. Select the repository's `render.yaml`. The blueprint requests one paid Starter web service and a 1 GB persistent disk.
-4. Add the three secret values when Render prompts:
+4. Add all four secret values when Render prompts:
    - `UPSTOX_CLIENT_ID`: Upstox API key.
    - `UPSTOX_CLIENT_SECRET`: Upstox API secret.
    - `UPSTOX_WEBHOOK_SECRET`: the independent random secret used only in the Upstox notifier callback URL.

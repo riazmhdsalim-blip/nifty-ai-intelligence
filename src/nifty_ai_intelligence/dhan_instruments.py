@@ -1,0 +1,178 @@
+"""Resolve NIFTY 50 and option instruments using Dhan's official scrip master."""
+from __future__ import annotations
+
+import csv
+import io
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+import requests
+
+DHAN_MASTER_URL = "https://images.dhan.co/api-data/api-scrip-master.csv"
+NIFTY50_CSV_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv"
+
+
+class DhanInstrumentError(RuntimeError):
+    """Raised when official instrument data cannot be resolved safely."""
+
+
+@dataclass(frozen=True)
+class DhanInstrument:
+    exchange_segment: str
+    security_id: str
+    symbol: str
+    instrument_type: str = ""
+    expiry: str = ""
+    strike_price: float = 0.0
+    option_type: str = ""
+    lot_size: int = 0
+    tick_size: float = 0.05
+
+
+@dataclass(frozen=True)
+class DhanInstrumentSet:
+    index: DhanInstrument
+    vix: DhanInstrument
+    constituents: tuple[DhanInstrument, ...]
+
+    @property
+    def all_instruments(self) -> tuple[DhanInstrument, ...]:
+        return (self.index, self.vix, *self.constituents)
+
+    @property
+    def all_quote_keys(self) -> tuple[str, ...]:
+        return tuple(f"{x.exchange_segment}|{x.security_id}" for x in self.all_instruments)
+
+
+def _get_text(session: requests.Session, url: str, timeout: int = 30) -> str:
+    response = session.get(url, timeout=timeout, headers={"User-Agent": "NiftyAIIntelligence/0.3"})
+    response.raise_for_status()
+    return response.content.decode("utf-8-sig")
+
+
+def _rows(text: str) -> list[dict[str, str]]:
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise DhanInstrumentError("Dhan scrip master has no CSV header")
+    return [{str(k).strip(): str(v or "").strip() for k, v in row.items()} for row in reader]
+
+
+def _first(row: dict[str, str], *names: str) -> str:
+    for name in names:
+        value = row.get(name, "").strip()
+        if value:
+            return value
+    return ""
+
+
+def load_dhan_master(session: requests.Session | None = None, url: str = DHAN_MASTER_URL) -> list[dict[str, str]]:
+    client = session or requests.Session()
+    rows = _rows(_get_text(client, url))
+    if not any(_first(r, "SEM_SMST_SECURITY_ID", "SECURITY_ID") for r in rows):
+        raise DhanInstrumentError("Dhan master does not contain a recognised Security ID column")
+    return rows
+
+
+def resolve_nifty50_instruments(
+    session: requests.Session | None = None,
+    *,
+    master_url: str = DHAN_MASTER_URL,
+    constituents_url: str = NIFTY50_CSV_URL,
+) -> DhanInstrumentSet:
+    client = session or requests.Session()
+    master = load_dhan_master(client, master_url)
+    symbols = _rows(_get_text(client, constituents_url))
+    constituent_symbols = {
+        _first(r, "Symbol", "SYMBOL").upper()
+        for r in symbols
+        if _first(r, "Symbol", "SYMBOL")
+    }
+    if len(constituent_symbols) != 50:
+        raise DhanInstrumentError(f"Expected 50 NIFTY constituents; received {len(constituent_symbols)}")
+
+    equity: dict[str, DhanInstrument] = {}
+    index_rows: list[dict[str, str]] = []
+    for row in master:
+        exchange = _first(row, "SEM_EXM_EXCH_ID", "EXCH_ID").upper()
+        segment = _first(row, "SEM_SEGMENT", "SEGMENT").upper()
+        instrument = _first(row, "SEM_INSTRUMENT_NAME", "INSTRUMENT").upper()
+        symbol = _first(row, "SM_SYMBOL_NAME", "SYMBOL_NAME").upper()
+        security_id = _first(row, "SEM_SMST_SECURITY_ID", "SECURITY_ID")
+        if not security_id:
+            continue
+        if exchange == "NSE" and segment == "E" and instrument == "EQUITY":
+            if symbol in constituent_symbols:
+                equity[symbol] = DhanInstrument("NSE_EQ", security_id, symbol, instrument)
+        if segment == "I" or instrument == "INDEX":
+            index_rows.append(row)
+
+    missing = sorted(constituent_symbols - set(equity))
+    if missing:
+        raise DhanInstrumentError("Missing Dhan NSE equity IDs: " + ", ".join(missing))
+
+    def find_index(needle: str) -> DhanInstrument:
+        matches = []
+        for row in index_rows:
+            symbol = _first(row, "SM_SYMBOL_NAME", "SYMBOL_NAME", "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME").upper()
+            name = _first(row, "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME").upper()
+            if needle in symbol or needle in name:
+                sid = _first(row, "SEM_SMST_SECURITY_ID", "SECURITY_ID")
+                if sid:
+                    matches.append(DhanInstrument("IDX_I", sid, needle, "INDEX"))
+        unique = {x.security_id: x for x in matches}
+        if len(unique) != 1:
+            raise DhanInstrumentError(f"Could not uniquely resolve {needle} index from Dhan master")
+        return next(iter(unique.values()))
+
+    return DhanInstrumentSet(
+        index=find_index("NIFTY"),
+        vix=find_index("INDIA VIX"),
+        constituents=tuple(equity[s] for s in sorted(constituent_symbols)),
+    )
+
+
+def resolve_nifty_option_contracts(
+    rows: list[dict[str, str]],
+    *,
+    expiry: str,
+) -> tuple[DhanInstrument, ...]:
+    try:
+        requested = date.fromisoformat(expiry)
+    except ValueError as exc:
+        raise ValueError("expiry must be YYYY-MM-DD") from exc
+    result = []
+    for row in rows:
+        exchange = _first(row, "SEM_EXM_EXCH_ID", "EXCH_ID").upper()
+        segment = _first(row, "SEM_SEGMENT", "SEGMENT").upper()
+        instrument = _first(row, "SEM_INSTRUMENT_NAME", "INSTRUMENT").upper()
+        underlying = _first(row, "UNDERLYING_SYMBOL", "SEM_TRADING_SYMBOL").upper()
+        expiry_raw = _first(row, "SEM_EXPIRY_DATE", "SM_EXPIRY_DATE")
+        option_type = _first(row, "SEM_OPTION_TYPE", "OPTION_TYPE").upper()
+        if exchange != "NSE" or segment != "D" or instrument != "OPTIDX":
+            continue
+        if underlying and "NIFTY" not in underlying:
+            continue
+        if not expiry_raw:
+            continue
+        try:
+            row_expiry = date.fromisoformat(expiry_raw[:10])
+        except ValueError:
+            continue
+        if row_expiry != requested or option_type not in {"CE", "PE"}:
+            continue
+        security_id = _first(row, "SEM_SMST_SECURITY_ID", "SECURITY_ID")
+        lot = _first(row, "SEM_LOT_UNITS", "LOT_SIZE")
+        tick = _first(row, "SEM_TICK_SIZE", "TICK_SIZE")
+        strike = _first(row, "SEM_STRIKE_PRICE", "STRIKE_PRICE")
+        if not security_id or not lot or not strike:
+            continue
+        result.append(DhanInstrument(
+            "NSE_FNO", security_id,
+            _first(row, "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME", "SEM_TRADING_SYMBOL", "SYMBOL_NAME"),
+            "OPTIDX", expiry, float(strike), option_type, int(float(lot)),
+            float(tick or 0.05),
+        ))
+    if not result:
+        raise DhanInstrumentError(f"No NIFTY option contracts found for expiry {expiry}")
+    return tuple(result)

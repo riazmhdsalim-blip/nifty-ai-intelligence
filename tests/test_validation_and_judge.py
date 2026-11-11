@@ -41,3 +41,28 @@ def test_future_dated_quote_fails_validation():
     quotes = tuple(InstrumentQuote(q.instrument_key, q.last_price, q.previous_close, q.volume, future) for q in snapshot.constituent_quotes)
     altered = MarketSnapshot(snapshot.snapshot_id, snapshot.created_at, snapshot.market, snapshot.index_quote, quotes, snapshot.india_vix, snapshot.required_data_complete)
     assert any("unexpectedly in the future" in e for e in validate_snapshot(altered))
+
+
+def test_bull_agent_cannot_submit_bearish_direction():
+    s = make_snapshot()
+    invalid_bull = report("Bull", Direction.BEARISH)
+    decision = judge_reports(s, invalid_bull, report("Bear", Direction.NEUTRAL))
+    assert decision.verdict == Verdict.WAIT
+    assert "outside its permitted mandate" in decision.reason
+
+
+def test_bear_agent_cannot_submit_bullish_direction():
+    s = make_snapshot()
+    invalid_bear = report("Bear", Direction.BULLISH)
+    decision = judge_reports(s, report("Bull", Direction.NEUTRAL), invalid_bear)
+    assert decision.verdict == Verdict.WAIT
+    assert "outside its permitted mandate" in decision.reason
+
+
+def test_agents_require_non_empty_evidence_and_invalidation():
+    s = make_snapshot()
+    invalid_bull = AgentReport("Bull", s.snapshot_id, Direction.BULLISH, (), (), 90, "")
+    decision = judge_reports(s, invalid_bull, report("Bear", Direction.NEUTRAL))
+    assert decision.verdict == Verdict.WAIT
+    assert "no evidence" in decision.reason
+    assert "no invalidation" in decision.reason

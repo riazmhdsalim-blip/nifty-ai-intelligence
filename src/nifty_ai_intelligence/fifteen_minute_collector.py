@@ -10,11 +10,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from math import isfinite
-from typing import Callable
+from typing import Callable, Protocol
 
 from .candles import Candle
 from .constituent_analysis import FifteenMinuteAnalysis, StockMove, analyse_aligned_15m
-from .instruments import InstrumentSet
+
+
+class InstrumentSetLike(Protocol):
+    """Minimum instrument-set shape required by the provider-neutral collector."""
+    index_key: str
+    constituent_keys: tuple[str, ...]
+    symbols: tuple[str, ...]
 
 
 class AlignedCandleCollectionError(RuntimeError):
@@ -30,7 +36,7 @@ class CollectedFifteenMinuteBar:
 
 def collect_latest_aligned_15m(
     client_factory: Callable[[], object],
-    instruments: InstrumentSet,
+    instruments: InstrumentSetLike,
     *,
     now: datetime | None = None,
     expected_timestamp: datetime | None = None,

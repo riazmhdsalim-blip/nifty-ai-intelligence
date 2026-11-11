@@ -96,11 +96,11 @@ class BacktestReport:
     buy_call_signals: int
     buy_put_signals: int
     wait_signals: int
-    signals_without_valid_entry: int
+    skipped_trade_windows: int
     horizon_statistics: tuple[HorizonStatistics, ...]
     limitation: str = (
         "Directional NIFTY spot-proxy study only. Not option P&L; excludes option premium, "
-        "Greeks, IV, bid/ask spread, brokerage, taxes, slippage, lot sizing, and portfolio overlap."
+        "Greeks, IV, bid/ask spread, brokerage, taxes, slippage, lot sizing, and overlapping-position capital constraints."
     )
 
 
@@ -305,7 +305,7 @@ def _statistics(horizon: int, trades: Sequence[BacktestTrade]) -> HorizonStatist
         win_rate_pct=(len(wins) / len(returns) * 100) if returns else None,
         average_net_return_pct=(sum(returns) / len(returns)) if returns else None,
         median_net_return_pct=median(returns) if returns else None,
-        profit_factor=(gross_wins / gross_losses if gross_losses else (None if not gross_wins else float("inf"))),
+        profit_factor=(gross_wins / gross_losses if gross_losses else None),
         average_favourable_excursion_pct=(
             sum(t.maximum_favourable_excursion_pct for t in trades) / len(trades) if trades else None
         ),
@@ -415,7 +415,7 @@ def run_backtest(
         buy_call_signals=calls,
         buy_put_signals=puts,
         wait_signals=waits,
-        signals_without_valid_entry=skipped,
+        skipped_trade_windows=skipped,
         horizon_statistics=tuple(_statistics(h, horizon_trades[h]) for h in holding_horizons),
     )
 

@@ -98,9 +98,11 @@ class BacktestReport:
     wait_signals: int
     skipped_trade_windows: int
     horizon_statistics: tuple[HorizonStatistics, ...]
+    trades: tuple[BacktestTrade, ...]
     limitation: str = (
         "Directional NIFTY spot-proxy study only. Not option P&L; excludes option premium, "
-        "Greeks, IV, bid/ask spread, brokerage, taxes, slippage, lot sizing, and overlapping-position capital constraints."
+        "Greeks, IV, bid/ask spread, brokerage, taxes, slippage, lot sizing, and overlapping-position capital constraints. "
+        "Uses the current NIFTY 50 constituent list throughout the selected history; windows crossing a rebalance can have survivorship bias."
     )
 
 
@@ -417,6 +419,7 @@ def run_backtest(
         wait_signals=waits,
         skipped_trade_windows=skipped,
         horizon_statistics=tuple(_statistics(h, horizon_trades[h]) for h in holding_horizons),
+        trades=tuple(trade for horizon in holding_horizons for trade in horizon_trades[horizon]),
     )
 
 

@@ -21,6 +21,8 @@ Set these in a secure local environment or Dhan Cloud secret manager. Never comm
 - The authenticated NIFTY/India VIX REST quote probe runs once at monitor startup, before waiting for equity WebSocket packets. This permits a post-market smoke test to verify REST authentication and response structure even when the equity WebSocket is quiet. It does not certify fresh live prices or a current-session 15-minute snapshot.
 - Dhan option expiry and option-chain client, normalized into the existing option contract/quote data classes used by the paper engine.
 - Dhan historical candle requests are serialized by a shared process-level pacer at 210 ms minimum spacing (below the documented 5 requests/second Data API limit); the Dhan aligned collector uses at most five workers.
+- Dhan Cloud's HTTP requests use Python's standard-library `urllib`; the Dhan runtime does not import the `requests` package or Upstox's Protobuf feed client.
+- The Dhan Cloud `requirements.txt` is intentionally minimal: `websockets==17.4` only. `requests`, `protobuf`, `fastapi` and `uvicorn` remain in the separate full application/Upstox development dependency set, not in the Dhan strategy runtime.
 - No Dhan order API methods are implemented in these adapters.
 
 ## Publicly documented Dhan Cloud runtime facts
@@ -29,6 +31,7 @@ The following points are confirmed by Dhan's current support documentation and a
 
 - Dhan Cloud strategy runtime currently supports Python 3.11.
 - Multiple Python files, ZIP project packages and a `requirements.txt` dependency file can be uploaded.
+- This Dhan Cloud project's root `requirements.txt` contains only `websockets==17.4`; HTTP calls use the Python standard library, avoiding third-party HTTP package validation in the Dhan runtime.
 - Dhan Cloud automatically exposes the account's access token and client ID through template/global variables (`{{ACCESS_TOKEN}}` and `{{CLIENT_ID}}`); a manually generated token can also be supplied through environment variables.
 - Scheduled executions are supported, and deployment status, execution history, runtime logs and errors are visible in the Cloud dashboard.
 - Dhan Cloud is intended for strategy execution, not general-purpose hosting for a FastAPI dashboard.
@@ -92,7 +95,7 @@ Upload a ZIP whose top level contains:
 - `requirements.txt`
 - the complete `src/nifty_ai_intelligence/` package
 
-The repository's Dhan migration branch now contains this launcher and dependency file. Dhan Cloud replaces the documented `{{CLIENT_ID}}` and `{{ACCESS_TOKEN}}` global-variable placeholders in `main.py`; do not paste credentials into the source, GitHub, or chat. The launcher starts `nifty_ai_intelligence.dhan_live_monitor` directly.
+The repository's Dhan migration branch now contains this launcher and a minimal Dhan Cloud `requirements.txt` (`websockets==17.4`). Dhan Cloud replaces the documented `{{CLIENT_ID}}` and `{{ACCESS_TOKEN}}` global-variable placeholders in `main.py`; do not paste credentials into the source, GitHub, or chat. Dhan REST requests use the standard-library `urllib` transport. The launcher starts `nifty_ai_intelligence.dhan_live_monitor` directly.
 
 The first-launch launcher forcibly sets `PAPER_KILL_SWITCH=true`. This is intentional: the first authenticated session is for connectivity and data validation, not simulated entries. Keep that lock in place until an authoritative NSE session-status solution and durable event-store/restart recovery have been verified. Dhan's option-chain limit is one unique request every three seconds; the adapter rate-limits this endpoint accordingly.
 

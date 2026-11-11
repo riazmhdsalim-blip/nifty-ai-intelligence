@@ -1,0 +1,66 @@
+# Dhan Cloud migration plan
+
+## Migration decision
+
+Dhan is the target broker and Dhan Cloud is the target runtime. This branch isolates the migration from the existing Upstox implementation. The existing `main` branch remains unchanged.
+
+## Safety boundary
+
+- Paper trading only throughout this migration.
+- Do not call Dhan order placement, modify, cancel, super-order, or forever-order APIs.
+- Do not enable real-money execution or add order permissions.
+- Do not create a Dhan Cloud deployment, subscribe to paid Data APIs, or incur any charges without explicit user approval.
+- Never store access tokens, API keys, API secrets, PINs, or TOTP seeds in GitHub or chat.
+
+## Verified Dhan capabilities
+
+- Dhan Cloud is a managed strategy execution environment and supports DhanHQ Trading, Data, Historical Data, Option Chain, Portfolio and Funds APIs.
+- Dhan live market feed uses a WebSocket and supports up to 5,000 instruments per connection, with up to 100 instruments in each subscription message. Binary packets must be decoded.
+- Dhan option chain provides underlying LTP, strikes, CE/PE quotes, bid/ask, quantities, volume, OI, Greeks and IV. The documented option-chain limit is one unique request every 3 seconds.
+- Dhan's instrument master provides Security IDs, exchange segment, symbol, expiry, strike, option type, lot size and tick size.
+- Individual access tokens are valid for 24 hours. Dhan documents TOTP-based token generation and token renewal for active web-generated tokens.
+- Dhan documents a ₹499 + applicable taxes monthly Data API subscription. Confirm the current Dhan Cloud runtime price/entitlements in the user's account before activation.
+- Dhan documents static IP whitelisting for order placement APIs. This migration remains paper-only, so no static IP or order API setup is required for the current stage.
+
+## Existing components that must be migrated
+
+1. Instrument resolution: replace Upstox instrument keys with Dhan exchange-segment + Security ID mapping, preserving exactly the NIFTY 50 constituents plus NIFTY index and India VIX.
+2. Live feed: replace Upstox V3 authorization and Protobuf decoder with Dhan WebSocket authentication, subscription messages, and binary packet decoding.
+3. Snapshot builder: adapt provider events into the existing immutable `MarketSnapshot` schema without weakening provider timestamps, completeness, or stale-data rejection.
+4. Option data: replace Upstox contracts, option chain and market-status calls with Dhan instrument-master, expiry-list, option-chain and exchange-status equivalents. Preserve the existing normalized option contract/quote interface consumed by the paper engine.
+5. Authentication/runtime: replace Upstox token-notifier workflow with a Dhan Cloud-compatible runtime and authentication approach. Do not assume the existing FastAPI/Render service can run unchanged inside Dhan Cloud.
+6. Historical data/backtest: mark provider-specific Upstox downloader and historical API assumptions; migrate only after the live paper feed is stable.
+7. Documentation and CI: add Dhan-specific configuration, tests with sanitized fixtures, and explicit checks that no broker order endpoints are called.
+
+## Compatibility risks to resolve before deployment
+
+- Dhan Cloud's strategy runtime contract, allowed dependencies, persistence model, scheduling behaviour, execution duration, logging, secrets management, and pricing must be confirmed in the logged-in Cloud workspace.
+- Dhan option-chain API is rate-limited to one unique request every 3 seconds. The paper position supervisor must not depend on repeated option-chain calls faster than this; use the WebSocket for live option quotes where supported or rate-limit requests.
+- Dhan's binary WebSocket protocol and exchange-segment/security-ID mapping require fixture-based tests before live connection.
+- Dhan option-chain data supplies Greeks, top bid/ask, quantities, OI and volume, but the response does not provide a per-contract exchange timestamp. Treat response receipt time conservatively and retain two-sided quote/depth checks.
+- The 24-hour token lifecycle must be handled without embedding credentials in code or logs.
+- Dhan Cloud may not support the current FastAPI admin dashboard or a continuously running generic background process. The project may need a Dhan Cloud strategy entrypoint plus a separate lightweight status/reporting approach.
+
+## Migration stages
+
+- [x] Create isolated `dhan-cloud-migration` branch; preserve `main`.
+- [x] Verify official Dhan API capabilities and published Data API subscription fee.
+- [ ] Confirm Dhan Cloud runtime limits, pricing and strategy upload/deployment interface in the user's account.
+- [ ] Implement and test Dhan instrument master resolver.
+- [ ] Implement and test Dhan binary WebSocket decoder and normalized feed adapter.
+- [ ] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic.
+- [ ] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine.
+- [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery.
+- [ ] Run CI and fixture-based tests; verify zero broker order calls.
+- [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
+- [ ] Run paper trading only; real-money execution remains disabled and outside this migration.
+
+## Official documentation
+
+- Dhan Cloud overview: https://dhan.co/support/platforms/dhanhq-api/what-is-dhan-cloud/
+- Dhan Cloud API compatibility: https://dhan.co/support/platforms/dhanhq-api/can-i-use-dhanhq-apis-in-dhan-cloud/
+- Authentication: https://dhanhq.co/docs/v2/authentication/
+- Live Market Feed: https://dhanhq.co/docs/v2/live-market-feed/
+- Option Chain: https://dhanhq.co/docs/v2/option-chain/
+- Instrument List: https://dhanhq.co/docs/v2/instruments/
+- Market Quote: https://dhanhq.co/docs/v2/market-quote/

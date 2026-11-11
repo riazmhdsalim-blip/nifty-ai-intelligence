@@ -107,25 +107,78 @@ def resolve_nifty50_instruments(
     if len(constituent_symbols) != 50:
         raise DhanInstrumentError(f"Expected 50 NIFTY constituents; received {len(constituent_symbols)}")
 
+    def matching_constituent_symbol(row: dict[str, str]) -> str:
+        # Prefer Dhan's exchange trading symbol. SM_SYMBOL_NAME is a separate
+        # descriptive field and can differ from the tradable symbol in the
+        # current master. Keep matching exact; only remove a recognised NSE
+        # series suffix when that produces an exact NIFTY constituent symbol.
+        for field in (
+            "SEM_TRADING_SYMBOL",
+            "SM_SYMBOL_NAME",
+            "SYMBOL_NAME",
+            "SEM_CUSTOM_SYMBOL",
+            "DISPLAY_NAME",
+        ):
+            raw = row.get(field, "").strip().upper()
+            if not raw:
+                continue
+            if raw in constituent_symbols:
+                return raw
+            for suffix in ("-EQ", "-BE", "-BZ", "-SM", "-ST", "-SZ"):
+                if raw.endswith(suffix):
+                    base = raw[:-len(suffix)].strip()
+                    if base in constituent_symbols:
+                        return base
+        return ""
+
     equity: dict[str, DhanInstrument] = {}
     index_rows: list[dict[str, str]] = []
+    eligible_equity_rows = 0
     for row in master:
         exchange = _first(row, "SEM_EXM_EXCH_ID", "EXCH_ID").upper()
         segment = _first(row, "SEM_SEGMENT", "SEGMENT").upper()
         instrument = _first(row, "SEM_INSTRUMENT_NAME", "INSTRUMENT").upper()
-        symbol = _first(row, "SM_SYMBOL_NAME", "SYMBOL_NAME").upper()
         security_id = _first(row, "SEM_SMST_SECURITY_ID", "SECURITY_ID")
         if not security_id:
             continue
         if exchange == "NSE" and segment == "E" and instrument == "EQUITY":
-            if symbol in constituent_symbols:
-                equity[symbol] = DhanInstrument("NSE_EQ", security_id, symbol, instrument)
+            eligible_equity_rows += 1
+            symbol = matching_constituent_symbol(row)
+            if symbol:
+                resolved = DhanInstrument("NSE_EQ", security_id, symbol, instrument)
+                previous = equity.get(symbol)
+                if previous and previous.security_id != security_id:
+                    # Multiple cash series/rows for one symbol are ambiguous.
+                    # Prefer the primary EQ series only; never guess between IDs.
+                    series = _first(row, "SEM_SERIES", "SERIES").upper()
+                    if series == "EQ":
+                        equity[symbol] = resolved
+                else:
+                    equity[symbol] = resolved
         if segment == "I" or instrument == "INDEX":
             index_rows.append(row)
 
     missing = sorted(constituent_symbols - set(equity))
     if missing:
-        raise DhanInstrumentError("Missing Dhan NSE equity IDs: " + ", ".join(missing))
+        sample = []
+        for row in master:
+            if (
+                _first(row, "SEM_EXM_EXCH_ID", "EXCH_ID").upper() == "NSE"
+                and _first(row, "SEM_SEGMENT", "SEGMENT").upper() == "E"
+                and _first(row, "SEM_INSTRUMENT_NAME", "INSTRUMENT").upper() == "EQUITY"
+            ):
+                sample.append({
+                    "trading_symbol": _first(row, "SEM_TRADING_SYMBOL"),
+                    "symbol_name": _first(row, "SM_SYMBOL_NAME"),
+                    "series": _first(row, "SEM_SERIES"),
+                })
+                if len(sample) == 5:
+                    break
+        raise DhanInstrumentError(
+            "Missing Dhan NSE equity IDs: " + ", ".join(missing)
+            + f" (eligible NSE equity rows={eligible_equity_rows}; "
+            + f"sample trading-symbol rows={sample})"
+        )
 
     def find_index(label: str, aliases: set[str]) -> DhanInstrument:
         # Index names overlap (for example NIFTY, BANK NIFTY and FINNIFTY).

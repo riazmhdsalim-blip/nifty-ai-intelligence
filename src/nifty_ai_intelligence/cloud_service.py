@@ -288,7 +288,7 @@ class CloudRuntime:
         feed_running = self.monitor_task is not None and not self.monitor_task.done()
         return {
             "service": "nifty-ai-intelligence",
-            "mode": "read_only",
+            "mode": "PAPER_ONLY",
             "token_valid": token_valid,
             "monitor_task_running": feed_running,
             "token_expires_at": self.token.expires_at.isoformat() if token_valid else None,
@@ -326,7 +326,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="NIFTY AI Intelligence",
-    description="Read-only cloud market-data monitor. No broker order execution is available.",
+    description="NIFTY live market monitor with automated paper trading. No broker order execution is available.",
     lifespan=lifespan,
 )
 
@@ -388,6 +388,25 @@ async def paper_trading_status(request: Request) -> dict[str, Any]:
     runtime: CloudRuntime = request.app.state.runtime
     engine = PaperTradingEngine(runtime.store, None, settings=PaperSettings.from_environment())
     return engine.status()
+
+
+
+@app.get("/admin/paper/trades")
+async def paper_trade_history(request: Request) -> dict[str, Any]:
+    configured_secret = os.getenv("NIFTY_ADMIN_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-admin-secret", "")
+    if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        limit = int(request.query_params.get("limit", "100"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="limit must be an integer") from None
+    runtime: CloudRuntime = request.app.state.runtime
+    engine = PaperTradingEngine(runtime.store, None, settings=PaperSettings.from_environment())
+    try:
+        return {"mode": "PAPER_ONLY", "trades": engine.history(limit)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @app.post("/admin/paper/kill-switch")

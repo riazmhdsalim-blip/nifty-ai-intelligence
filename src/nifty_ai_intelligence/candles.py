@@ -7,7 +7,6 @@ from math import isfinite
 from typing import Any
 from urllib.parse import quote
 
-import requests
 
 
 class CandleDataError(RuntimeError):
@@ -48,14 +47,17 @@ class UpstoxCandleDataClient:
         access_token: str,
         *,
         base_url: str = "https://api.upstox.com",
-        session: requests.Session | None = None,
+        session: Any | None = None,
         timeout: int = 15,
     ):
         if not access_token or not access_token.strip():
             raise ValueError("UPSTOX_ACCESS_TOKEN is required")
         self._token = access_token.strip()
         self._base_url = base_url.rstrip("/")
-        self._session = session or requests.Session()
+        if session is None:
+            import requests  # Used only by the separate Upstox client, not Dhan Cloud.
+            session = requests.Session()
+        self._session = session
         self._timeout = timeout
 
     def get_historical_candles(
@@ -142,6 +144,7 @@ class UpstoxCandleDataClient:
             raise ValueError("instrument_key is required")
 
     def _request_candles(self, url: str) -> tuple[Candle, ...]:
+        import requests  # Lazy import keeps Dhan's runtime independent of this client.
         response = self._session.get(
             url,
             headers={

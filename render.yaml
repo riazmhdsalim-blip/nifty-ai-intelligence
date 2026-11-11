@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: nifty-ai-intelligence
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    disk:
+      name: nifty-agent-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: UPSTOX_CLIENT_ID
+        sync: false
+      - key: UPSTOX_CLIENT_SECRET
+        sync: false
+      - key: UPSTOX_WEBHOOK_SECRET
+        sync: false
+      - key: UPSTOX_TOKEN_REQUEST_TIME
+        value: "08:40"
+      - key: NIFTY_EVENT_DB
+        value: /var/data/agent_events.sqlite3

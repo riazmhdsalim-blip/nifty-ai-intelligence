@@ -44,13 +44,15 @@ Official NIFTY 50 constituent list + Upstox instrument master
 - Upstox read-only Full Market Quotes V3 client.
 - Upstox V3 historical and intraday candle client for 1-, 5-, and 15-minute intervals, with timezone/OHLC validation.
 - NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
+- Strict 15-minute index/constituent alignment analysis with breadth, strongest/weakest movers, and equal-weight average move (not index-weighted contribution).
 - One-shot snapshot collection command.
 - Upstox V3 WebSocket authorization, Protobuf decoding, and bounded reconnect loop (stream smoke test only; not yet integrated into snapshots).
 - Unit tests and GitHub Actions test workflow.
 
 ## Not yet implemented
 - Integration of WebSocket ticks into the shared snapshot builder and session state.
-- Multi-instrument candle collection, aligned 15-minute constituent analysis, and session-level storage.
+- Multi-instrument candle collection/orchestration and session-level storage.
+- Verified official index weights for true weighted constituent contribution calculations.
 - Index-weight contribution calculations.
 - Bull and Bear LLM agents.
 - Dashboard and end-to-end market-session testing.

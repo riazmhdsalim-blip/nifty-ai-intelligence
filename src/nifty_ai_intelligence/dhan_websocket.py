@@ -136,7 +136,7 @@ class DhanV2WebSocket:
                 feeds = {}
                 now = datetime.now(timezone.utc)
                 for key, item in changed.items():
-                    if item.get("ltp", 0) <= 0 or item.get("ltt", 0) <= 0:
+                    if item.get("ltp", 0) <= 0 or item.get("ltt", 0) <= 0 or item.get("previous_close", 0) <= 0:
                         continue
                     observed = datetime.fromtimestamp(item["ltt"], tz=timezone.utc)
                     feeds[key] = {

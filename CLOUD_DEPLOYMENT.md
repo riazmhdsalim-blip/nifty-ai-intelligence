@@ -54,3 +54,17 @@ This approval step is required by Upstox. It does not require the user's laptop,
 
 
 The cloud service runs the quote WebSocket monitor and the 15-minute candle monitor side by side. Every completed bar is collected for NIFTY plus all 50 constituents; unfinished, stale, missing, or timestamp-misaligned bars are rejected. The live Judge requires a recent aligned 15-minute bar plus aligned daily quote/breadth evidence; until the first completed candle is available, the Judge returns WAIT.
+
+## Historical backtest after deployment
+
+The cloud service includes a private historical backtest endpoint. It is disabled until the service is activated and Upstox has delivered a valid approved token.
+
+- Submit `POST https://SERVICE-HOSTNAME/admin/backtest`.
+- Send `X-Admin-Secret: YOUR-UPSTOX-WEBHOOK-SECRET` as an HTTP header (never as a URL parameter).
+- JSON body example: `{"start_date":"2026-10-01","end_date":"2026-10-31"}`.
+- The requested range is limited to 31 calendar days and must be January 2022 or later.
+- Check `GET https://SERVICE-HOSTNAME/admin/backtest/status` with the same header for progress and results.
+
+The worker downloads 15-minute candles and prior daily closes for the NIFTY index and all 50 constituents, then validates timestamp completeness. It calibrates the initial thresholds on the first 70% of sessions and reports the final 30% as an untouched chronological holdout. It refuses to select a configuration unless there are at least 30 training trades.
+
+The result is a directional NIFTY underlying-price proxy only. It is not an options P&L backtest and does not authorise order execution. The service remains read-only.

@@ -116,6 +116,10 @@ class DhanV2WebSocket:
                     "InstrumentCount": len(batch),
                     "InstrumentList": batch,
                 }))
+            LOGGER.info(
+                "Dhan WebSocket connected; subscribed to %s NSE equity instruments in %s mode",
+                len(all_items), self.mode,
+            )
             cache: dict[str, dict] = {}
             async for raw in ws:
                 if not isinstance(raw, bytes):

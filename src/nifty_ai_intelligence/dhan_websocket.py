@@ -32,6 +32,11 @@ class DhanFeedEvent:
     market_info: Mapping[str, object]
 
 
+def websocket_subscribed_instruments(instruments: DhanInstrumentSet):
+    """Return only equity instruments; index symbols use the documented REST OHLC adapter."""
+    return tuple(instruments.constituents)
+
+
 def decode_packet(packet: bytes, *, key_by_exchange_id: Mapping[tuple[int, str], str]) -> dict | None:
     """Decode Dhan's little-endian ticker/quote/full/previous-close packets."""
     if len(packet) < 8:
@@ -93,7 +98,7 @@ class DhanV2WebSocket:
         # document its payload layout. NIFTY and India VIX are therefore
         # obtained through the documented REST OHLC snapshot adapter.
         # Keep this WebSocket subscription on the 50 NSE cash constituents.
-        subscribed_instruments = tuple(instruments.constituents)
+        subscribed_instruments = websocket_subscribed_instruments(instruments)
         by_id = {
             (segment_codes[x.exchange_segment], x.security_id): f"{x.exchange_segment}|{x.security_id}"
             for x in subscribed_instruments

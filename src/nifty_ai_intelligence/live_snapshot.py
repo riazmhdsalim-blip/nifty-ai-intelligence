@@ -1,14 +1,28 @@
-"""Build immutable quote snapshots from the live Upstox V3 feed cache."""
+"""Build immutable quote snapshots from normalized live-feed and REST updates."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from math import isfinite
-from typing import Any, Mapping
+from typing import Any, Mapping, Protocol
 from uuid import uuid4
 
-from .instruments import InstrumentSet
 from .models import InstrumentQuote, MarketSnapshot
-from .websocket_feed import FeedEvent
+
+
+class InstrumentSetLike(Protocol):
+    """Minimum instrument-set shape shared by Upstox and Dhan providers."""
+    index_key: str
+    vix_key: str
+    constituent_keys: tuple[str, ...]
+    symbols: tuple[str, ...]
+
+    @property
+    def all_quote_keys(self) -> tuple[str, ...]: ...
+
+
+class FeedEventLike(Protocol):
+    """Minimal event shape accepted by the provider-neutral snapshot builder."""
+    feeds: Mapping[str, dict]
 
 
 class FeedSnapshotError(RuntimeError):
@@ -67,16 +81,16 @@ def _to_quote(key: str, feed: Mapping[str, Any]) -> InstrumentQuote:
 
 
 class LiveFeedSnapshotBuilder:
-    """Accumulate provider-timestamped updates; never invent missing quote timestamps."""
+    """Accumulate live-feed timestamps and explicit REST observation timestamps."""
 
-    def __init__(self, instruments: InstrumentSet):
+    def __init__(self, instruments: InstrumentSetLike):
         if len(instruments.constituent_keys) != 50 or len(set(instruments.constituent_keys)) != 50:
             raise ValueError("InstrumentSet must contain exactly 50 unique constituent keys")
         self.instruments = instruments
         self._quotes: dict[str, InstrumentQuote] = {}
         self._errors: dict[str, str] = {}
 
-    def ingest(self, event: FeedEvent) -> None:
+    def ingest(self, event: FeedEventLike) -> None:
         for key, raw_feed in event.feeds.items():
             if key not in self.instruments.all_quote_keys:
                 continue
@@ -88,6 +102,23 @@ class LiveFeedSnapshotBuilder:
                 self._errors.pop(key, None)
             except FeedSnapshotError as exc:
                 self._errors[key] = str(exc)
+
+    def ingest_quotes(self, quotes: Mapping[str, InstrumentQuote]) -> None:
+        """Merge already-normalized provider snapshots such as Dhan REST index quotes."""
+        for key, quote in quotes.items():
+            if key not in self.instruments.all_quote_keys:
+                continue
+            if not isinstance(quote, InstrumentQuote) or quote.instrument_key != key:
+                self._errors[key] = "normalized quote key does not match its instrument"
+                continue
+            if quote.observed_at.tzinfo is None or quote.observed_at.utcoffset() is None:
+                self._errors[key] = "normalized quote timestamp must be timezone-aware"
+                continue
+            if quote.previous_close is None or quote.previous_close <= 0:
+                self._errors[key] = "normalized quote has no valid reference close"
+                continue
+            self._quotes[key] = quote
+            self._errors.pop(key, None)
 
     def build(self, *, now: datetime | None = None, max_age_seconds: int = 10) -> MarketSnapshot:
         current = now or datetime.now(timezone.utc)

@@ -1,6 +1,6 @@
 """Collect a strict common, completed 15-minute candle across NIFTY and all 50 stocks.
 
-Each instrument has its own Upstox candle request. Workers create their own client
+Each instrument has its own provider candle request. Workers create their own client
 sessions so the HTTP session is never shared across threads. The collector fails
 closed if any request fails or a complete common timestamp is unavailable.
 """
@@ -10,11 +10,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from math import isfinite
-from typing import Callable
+from typing import Callable, Protocol
 
-from .candles import Candle, UpstoxCandleDataClient
+from .candles import Candle
 from .constituent_analysis import FifteenMinuteAnalysis, StockMove, analyse_aligned_15m
-from .instruments import InstrumentSet
+
+
+class InstrumentSetLike(Protocol):
+    """Minimum instrument-set shape required by the provider-neutral collector."""
+    index_key: str
+    constituent_keys: tuple[str, ...]
+    symbols: tuple[str, ...]
 
 
 class AlignedCandleCollectionError(RuntimeError):
@@ -29,15 +35,15 @@ class CollectedFifteenMinuteBar:
 
 
 def collect_latest_aligned_15m(
-    client_factory: Callable[[], UpstoxCandleDataClient],
-    instruments: InstrumentSet,
+    client_factory: Callable[[], object],
+    instruments: InstrumentSetLike,
     *,
     now: datetime | None = None,
     expected_timestamp: datetime | None = None,
     max_workers: int = 8,
     max_closed_bar_lag_minutes: int = 20,
 ) -> CollectedFifteenMinuteBar:
-    """Fetch index + 50 equities and calculate the latest common completed 15m bar."""
+    """Fetch index + 50 equities from a provider adapter and align completed 15m bars."""
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("now must be timezone-aware")

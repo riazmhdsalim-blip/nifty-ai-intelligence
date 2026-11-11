@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from nifty_ai_intelligence.event_store import EventStoreError, SQLiteEventStore
+from nifty_ai_intelligence.event_store import EventStore, EventStoreError, SQLiteEventStore
 
 
 def test_events_are_persisted_and_returned_in_append_order(tmp_path):
@@ -42,3 +42,10 @@ def test_correlations_are_isolated(tmp_path):
     store.append("event", "session-b", {"value": 2})
     assert len(store.read("session-a")) == 1
     assert store.read("session-b")[0].payload == {"value": 2}
+
+
+def test_sqlite_event_store_implements_provider_neutral_contract(tmp_path):
+    store = SQLiteEventStore(tmp_path / "contract.sqlite3")
+    assert isinstance(store, EventStore)
+    event = store.append("recovery_probe", "paper-portfolio", {"safe": True})
+    assert store.read("paper-portfolio") == (event,)

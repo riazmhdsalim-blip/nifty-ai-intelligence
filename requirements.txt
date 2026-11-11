@@ -1,0 +1,2 @@
+# Dhan Cloud strategy runtime only. HTTP uses Python's standard library.
+websockets==17.4

@@ -143,3 +143,10 @@ The monitor writes feed-health events, validated snapshots, Judge decisions, and
 - NSE Indices' published NIFTY 50 constituent CSV for current index membership.
 
 The collector and WebSocket have not yet been authenticated against a live market session. Automated tests do not prove live broker connectivity.
+
+
+## Dhan Cloud migration
+
+The `dhan-cloud-migration` branch adds read-only Dhan market-data adapters and a separate paper-only strategy monitor while preserving the existing Upstox application on `main`. The Dhan Cloud package entrypoint is `main.py`; its dependencies are listed in `requirements.txt`. Dhan Cloud account credentials are injected through its documented `{{CLIENT_ID}}` and `{{ACCESS_TOKEN}}` placeholders. The launcher forces the paper kill switch on for the first authenticated data-validation run.
+
+The Dhan branch is not production-ready for paper entries yet: its exchange-status adapter intentionally returns `UNKNOWN`, and Dhan Cloud persistence/restart recovery has not been validated against a durable external event store. The WebSocket streams the 50 NSE cash constituents; NIFTY and India VIX are fetched through Dhan's documented `IDX_I` Market Quote OHLC REST endpoint because the v2 WebSocket Index Packet layout is undocumented. The REST snapshot is timestamped on receipt and remains subject to strict quote-age checks. Dhan Cloud's `requirements.txt` is deliberately minimal (`websockets==17.4`); Dhan REST calls use Python's standard-library `urllib`, not a third-party HTTP package. The first authenticated run is data validation only, with `PAPER_KILL_SWITCH=true`. No broker order placement, modification or cancellation is implemented by the Dhan adapters.

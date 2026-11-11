@@ -1,4 +1,7 @@
 from datetime import datetime, timedelta, timezone
+import subprocess
+import sys
+from zoneinfo import ZoneInfo
 
 from nifty_ai_intelligence.event_store import SQLiteEventStore
 from nifty_ai_intelligence.models import (
@@ -295,3 +298,61 @@ def test_open_position_is_managed_even_if_no_valid_market_snapshot_arrives(tmp_p
     outcome = engine.manage_open_positions(now=later)[0]
     assert outcome.action == "closed"
     assert outcome.reason.endswith("TARGET")
+
+
+def test_paper_state_recovers_after_writer_process_exits_abruptly(tmp_path):
+    database = tmp_path / "paper-crash-recovery.sqlite3"
+    local_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    script = """
+import os
+import sys
+from datetime import datetime, timezone
+from nifty_ai_intelligence.event_store import SQLiteEventStore
+
+store = SQLiteEventStore(sys.argv[1])
+store.append(
+    "paper_position_opened",
+    "paper-portfolio",
+    {
+        "position_id": "crash-recovery-position",
+        "opened_at": datetime.now(timezone.utc).isoformat(),
+        "local_date": sys.argv[2],
+        "instrument_key": "NSE_FO|NIFTY-TEST",
+        "quantity": 25,
+        "entry_fill_price": 100.0,
+        "status": "OPEN",
+        "mode": "PAPER_ONLY",
+    },
+    event_id="crash-recovery-open",
+)
+store.append(
+    "paper_kill_switch_set",
+    "paper-portfolio",
+    {"active": True, "source": "crash-recovery-test"},
+    event_id="crash-recovery-kill-switch",
+)
+os._exit(0)
+"""
+    child = subprocess.run(
+        [sys.executable, "-c", script, str(database), local_date],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert child.returncode == 0, child.stderr
+
+    recovered = PaperTradingEngine(
+        SQLiteEventStore(database), FakeOptions(), settings=settings()
+    )
+    status = recovered.status()
+    assert status["open_position_count"] == 1
+    assert status["open_positions"][0]["position_id"] == "crash-recovery-position"
+    assert status["entries_today"] == 1
+    assert status["kill_switch_active"] is True
+    assert status["orders_sent_to_broker"] == 0
+
+
+def test_sqlite_event_store_uses_full_synchronous_mode(tmp_path):
+    store = SQLiteEventStore(tmp_path / "durability.sqlite3")
+    with store._connect() as connection:
+        assert connection.execute("PRAGMA synchronous").fetchone()[0] == 2

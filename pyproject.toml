@@ -8,12 +8,15 @@ version = "0.3.0"
 description = "Read-only NIFTY 50 Bull, Bear and Judge market intelligence system"
 requires-python = ">=3.11"
 dependencies = [
-  "requests>=2.31,<3",
+  "requests==2.33.1",
   "websockets>=12,<14",
   "protobuf>=4.25.3,<6",
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
 ]
+
+[project.scripts]
+nifty-ai-dhan-paper = "nifty_ai_intelligence.dhan_live_monitor:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

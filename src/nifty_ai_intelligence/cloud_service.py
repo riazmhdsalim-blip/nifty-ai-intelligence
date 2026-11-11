@@ -116,32 +116,35 @@ class CloudRuntime:
         self.monitor_task = asyncio.create_task(self._supervise_monitor(token))
 
     async def _supervise_monitor(self, token: ApprovedToken) -> None:
-        while not self._stopping and datetime.now(timezone.utc) < token.expires_at:
-            remaining = (token.expires_at - datetime.now(timezone.utc)).total_seconds()
-            try:
-                await asyncio.wait_for(
-                    run_live_monitor(access_token=token.access_token, database_path=self.database_path),
-                    timeout=max(1, remaining),
-                )
-                return
-            except asyncio.TimeoutError:
-                LOGGER.info("Upstox token expired; read-only market monitor stopped.")
-                return
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                self.store.append(
-                    "monitor_restart",
-                    CLOUD_CORRELATION_ID,
-                    {
-                        "at": datetime.now(timezone.utc).isoformat(),
-                        "error_type": type(exc).__name__,
-                    },
-                )
-                LOGGER.error("Read-only feed supervisor will retry (%s).", type(exc).__name__)
-                await asyncio.sleep(min(20, max(1, remaining)))
-        if self.token is token:
-            self.token = None
+        try:
+            while not self._stopping and datetime.now(timezone.utc) < token.expires_at:
+                remaining = (token.expires_at - datetime.now(timezone.utc)).total_seconds()
+                try:
+                    await asyncio.wait_for(
+                        run_live_monitor(access_token=token.access_token, database_path=self.database_path),
+                        timeout=max(1, remaining),
+                    )
+                    return
+                except asyncio.TimeoutError:
+                    LOGGER.info("Upstox token expired; read-only market monitor stopped.")
+                    return
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    self.store.append(
+                        "monitor_restart",
+                        CLOUD_CORRELATION_ID,
+                        {
+                            "at": datetime.now(timezone.utc).isoformat(),
+                            "error_type": type(exc).__name__,
+                        },
+                    )
+                    LOGGER.error("Read-only feed supervisor will retry (%s).", type(exc).__name__)
+                    await asyncio.sleep(min(20, max(1, remaining)))
+        finally:
+            # Remove expired/replaced credentials from memory as soon as the task exits.
+            if self.token is token:
+                self.token = None
 
     def status(self) -> dict[str, Any]:
         now = datetime.now(timezone.utc)

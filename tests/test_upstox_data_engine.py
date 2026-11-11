@@ -77,3 +77,30 @@ def test_snapshot_missing_quote_is_marked_incomplete():
     snapshot = build_market_snapshot({}, instruments)
     assert snapshot.required_data_complete is False
     assert len(snapshot.data_quality_notes) == 52
+
+
+
+def test_snapshot_matches_v3_exchange_colon_response_keys():
+    from datetime import timedelta
+
+    instruments = InstrumentSet(
+        "NSE_INDEX|Nifty 50", "NSE_INDEX|India VIX",
+        tuple(f"NSE_EQ|TEST{i}" for i in range(50)),
+        tuple(f"TEST{i}" for i in range(50)),
+    )
+    observed = datetime.now(timezone.utc)
+    data = {}
+    for key in instruments.all_quote_keys:
+        response_key = key.replace("|", ":", 1)
+        data[response_key] = {
+            "instrument_token": key,
+            "last_price": 100.0,
+            "prev_close_price": 99.0,
+            "volume": 1000,
+            "timestamp": observed.isoformat(),
+        }
+    snapshot = build_market_snapshot(data, instruments, created_at=observed + timedelta(seconds=1))
+    assert snapshot.required_data_complete is True
+    assert snapshot.index_quote.last_price == 100.0
+    assert snapshot.india_vix == 100.0
+    assert snapshot.data_quality_notes == ()

@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import random
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Mapping
@@ -143,19 +144,26 @@ async def stream_with_reconnect(
     max_retries: int = 8,
     base_delay_seconds: float = 1.0,
     max_delay_seconds: float = 30.0,
+    stable_connection_seconds: float = 60.0,
 ) -> AsyncIterator[FeedEvent]:
-    """Reconnect with bounded exponential backoff; errors remain visible in logs."""
+    """Reconnect with bounded backoff; only a stable connection resets the retry budget."""
+    if max_retries < 0 or base_delay_seconds < 0 or max_delay_seconds < 0:
+        raise ValueError("retry count and backoff durations cannot be negative")
+    if stable_connection_seconds <= 0:
+        raise ValueError("stable_connection_seconds must be positive")
     attempt = 0
     while True:
+        connected_at = time.monotonic()
         try:
             async for event in client.stream(instrument_keys):
-                attempt = 0
                 yield event
             # A clean close is also a disconnect; reconnect unless explicitly cancelled.
             raise UpstoxWebSocketError("WebSocket closed by server")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            if time.monotonic() - connected_at >= stable_connection_seconds:
+                attempt = 0
             attempt += 1
             LOGGER.warning("Upstox feed disconnected (attempt %s/%s): %s", attempt, max_retries, exc)
             if attempt > max_retries:

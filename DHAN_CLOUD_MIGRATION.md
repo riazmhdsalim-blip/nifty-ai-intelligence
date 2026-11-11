@@ -63,6 +63,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Review public Dhan Cloud lifecycle information: market-session scheduled Python runs, 09:20–15:30 example window, persistent-feed capability, live logs and run history. This is not a universal runtime SLA.
 - [ ] Confirm account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's workspace or with Dhan support.
 - [ ] Verify an authoritative NSE market-status/holiday source; Dhan options adapter currently returns UNKNOWN and correctly blocks entries.
+- [x] Add a fail-closed REST OHLC snapshot adapter for NIFTY and India VIX and keep undocumented WebSocket Index Packet code 1 out of the subscription set; fixture tests cover parsing, missing fields and quote-age integration. Live IDX_I endpoint behaviour is still pending account validation.
 - [x] Implement and test Dhan instrument master resolver (fixture-based; live master validation still pending).
 - [x] Implement and test Dhan binary WebSocket decoder and normalized feed adapter (sanitized fixtures; live feed validation still pending).
 - [x] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic (fixture compatibility test for all 52 instruments).

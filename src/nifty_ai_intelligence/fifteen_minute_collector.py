@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from math import isfinite
 from typing import Callable
 
-from .candles import Candle, UpstoxCandleDataClient
+from .candles import Candle
 from .constituent_analysis import FifteenMinuteAnalysis, StockMove, analyse_aligned_15m
 from .instruments import InstrumentSet
 
@@ -29,7 +29,7 @@ class CollectedFifteenMinuteBar:
 
 
 def collect_latest_aligned_15m(
-    client_factory: Callable[[], UpstoxCandleDataClient],
+    client_factory: Callable[[], object],
     instruments: InstrumentSet,
     *,
     now: datetime | None = None,
@@ -37,7 +37,7 @@ def collect_latest_aligned_15m(
     max_workers: int = 8,
     max_closed_bar_lag_minutes: int = 20,
 ) -> CollectedFifteenMinuteBar:
-    """Fetch index + 50 equities and calculate the latest common completed 15m bar."""
+    """Fetch index + 50 equities from a provider adapter and align completed 15m bars."""
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("now must be timezone-aware")

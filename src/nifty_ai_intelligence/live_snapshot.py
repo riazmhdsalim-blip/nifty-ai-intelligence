@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from math import isfinite
 from typing import Any, Mapping
 from uuid import uuid4
 
@@ -19,8 +20,8 @@ def _as_number(value: Any, field: str) -> float:
         number = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise FeedSnapshotError(f"invalid {field}") from exc
-    if number <= 0:
-        raise FeedSnapshotError(f"{field} must be positive")
+    if not isfinite(number) or number <= 0:
+        raise FeedSnapshotError(f"{field} must be finite and positive")
     return number
 
 
@@ -56,7 +57,10 @@ def _to_quote(key: str, feed: Mapping[str, Any]) -> InstrumentQuote:
     raw_volume = detail.get("vtt")
     if raw_volume is None:
         raw_volume = detail.get("volume")
-    volume = int(raw_volume) if raw_volume is not None else None
+    try:
+        volume = int(raw_volume) if raw_volume is not None else None
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise FeedSnapshotError("feed volume is invalid") from exc
     if volume is not None and volume < 0:
         raise FeedSnapshotError("feed volume cannot be negative")
     return InstrumentQuote(key, last_price, previous_close, volume, observed_at)

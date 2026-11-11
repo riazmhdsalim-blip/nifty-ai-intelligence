@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
 
@@ -10,6 +10,36 @@ import requests
 
 from .dhan_instruments import DhanInstrument, load_dhan_master, resolve_nifty_option_contracts
 from .options import OptionChainSnapshot, OptionContract, OptionQuote, OptionsDataError
+
+
+def _select_expiry(expiries: list[str], selector: str, today: date) -> str:
+    """Resolve the same relative weekly/monthly selectors used by the paper engine."""
+    parsed = sorted({date.fromisoformat(str(value)[:10]) for value in expiries
+                     if date.fromisoformat(str(value)[:10]) >= today})
+    if not parsed:
+        raise OptionsDataError("No future NIFTY option expiry is available")
+    if selector in {"current_week", "next_week", "far_week"}:
+        index = {"current_week": 0, "next_week": 1, "far_week": 2}[selector]
+        if index >= len(parsed):
+            raise OptionsDataError(f"Dhan did not return enough expiries for {selector}")
+        return parsed[index].isoformat()
+    if selector in {"current_month", "next_month", "far_month"}:
+        monthly: dict[tuple[int, int], date] = {}
+        for expiry in parsed:
+            key = (expiry.year, expiry.month)
+            monthly[key] = max(monthly.get(key, expiry), expiry)
+        months = sorted(monthly)
+        index = {"current_month": 0, "next_month": 1, "far_month": 2}[selector]
+        if index >= len(months):
+            raise OptionsDataError(f"Dhan did not return enough monthly expiries for {selector}")
+        return monthly[months[index]].isoformat()
+    try:
+        requested = date.fromisoformat(selector)
+    except ValueError as exc:
+        raise OptionsDataError("Expiry selector must be a supported relative selector or YYYY-MM-DD") from exc
+    if requested not in parsed:
+        raise OptionsDataError(f"Dhan did not return the requested expiry {selector}")
+    return requested.isoformat()
 
 
 class DhanOptionsClient:
@@ -53,10 +83,7 @@ class DhanOptionsClient:
         if not isinstance(expiries, list) or not expiries:
             raise OptionsDataError("Dhan returned no active NIFTY option expiries")
         today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-        future = sorted(str(x) for x in expiries if str(x) >= today.isoformat())
-        if not future:
-            raise OptionsDataError("No future NIFTY option expiry is available")
-        expiry = future[0] if expiry_selector == "current_week" else (future[1] if len(future) > 1 else future[0])
+        expiry = _select_expiry([str(value) for value in expiries], expiry_selector, today)
         contracts = resolve_nifty_option_contracts(self._master(), expiry=expiry)
         return tuple(OptionContract(
             instrument_key=f"{x.exchange_segment}|{x.security_id}",

@@ -46,3 +46,31 @@ def test_websocket_authorization_requires_secure_redirect():
     client = UpstoxV3WebSocket("token", session=Session())
     with pytest.raises(UpstoxWebSocketError):
         client.authorize()
+
+
+def test_reconnect_budget_is_not_reset_by_single_feed_messages():
+    import asyncio
+    from datetime import datetime, timezone
+    from nifty_ai_intelligence.websocket_feed import FeedEvent, stream_with_reconnect
+
+    class FlappingClient:
+        async def stream(self, instrument_keys):
+            yield FeedEvent(datetime.now(timezone.utc), None, "live_feed", {}, {})
+            raise ConnectionError("connection flapped")
+
+    async def run():
+        received = 0
+        try:
+            async for _ in stream_with_reconnect(
+                FlappingClient(), ["NSE_INDEX|Nifty 50"],
+                max_retries=1, base_delay_seconds=0, max_delay_seconds=0,
+                stable_connection_seconds=60,
+            ):
+                received += 1
+        except UpstoxWebSocketError as exc:
+            assert "Maximum WebSocket reconnect" in str(exc)
+        else:
+            raise AssertionError("retry budget should stop repeated unstable connections")
+        assert received == 2
+
+    asyncio.run(run())

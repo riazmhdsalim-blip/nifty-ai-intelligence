@@ -33,3 +33,11 @@ def test_conflicting_reports_force_wait():
 def test_mismatched_snapshot_forces_wait():
     s = make_snapshot()
     assert judge_reports(s, report("Bull", Direction.BULLISH), report("Bear", Direction.NEUTRAL, "wrong-id")).verdict == Verdict.WAIT
+
+
+def test_future_dated_quote_fails_validation():
+    snapshot = make_snapshot()
+    future = datetime.now(timezone.utc) + timedelta(seconds=10)
+    quotes = tuple(InstrumentQuote(q.instrument_key, q.last_price, q.previous_close, q.volume, future) for q in snapshot.constituent_quotes)
+    altered = MarketSnapshot(snapshot.snapshot_id, snapshot.created_at, snapshot.market, snapshot.index_quote, quotes, snapshot.india_vix, snapshot.required_data_complete)
+    assert any("unexpectedly in the future" in e for e in validate_snapshot(altered))

@@ -127,23 +127,26 @@ def resolve_nifty50_instruments(
     if missing:
         raise DhanInstrumentError("Missing Dhan NSE equity IDs: " + ", ".join(missing))
 
-    def find_index(needle: str) -> DhanInstrument:
-        matches = []
+    def find_index(label: str, aliases: set[str]) -> DhanInstrument:
+        # Index names overlap (for example NIFTY, BANK NIFTY and FINNIFTY).
+        # Resolve only exact symbol/display-name aliases; substring matching is unsafe.
+        matches: dict[str, DhanInstrument] = {}
         for row in index_rows:
-            symbol = _first(row, "SM_SYMBOL_NAME", "SYMBOL_NAME", "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME").upper()
-            name = _first(row, "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME").upper()
-            if needle in symbol or needle in name:
+            symbol = _first(row, "SM_SYMBOL_NAME", "SYMBOL_NAME").upper()
+            display = _first(row, "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME").upper()
+            if symbol in aliases or display in aliases:
                 sid = _first(row, "SEM_SMST_SECURITY_ID", "SECURITY_ID")
                 if sid:
-                    matches.append(DhanInstrument("IDX_I", sid, needle, "INDEX"))
-        unique = {x.security_id: x for x in matches}
-        if len(unique) != 1:
-            raise DhanInstrumentError(f"Could not uniquely resolve {needle} index from Dhan master")
-        return next(iter(unique.values()))
+                    matches[sid] = DhanInstrument("IDX_I", sid, label, "INDEX")
+        if len(matches) != 1:
+            raise DhanInstrumentError(
+                f"Could not uniquely resolve {label} index from Dhan master using exact aliases"
+            )
+        return next(iter(matches.values()))
 
     return DhanInstrumentSet(
-        index=find_index("NIFTY"),
-        vix=find_index("INDIA VIX"),
+        index=find_index("NIFTY 50", {"NIFTY", "NIFTY 50", "NIFTY50"}),
+        vix=find_index("INDIA VIX", {"INDIA VIX", "INDIAVIX"}),
         constituents=tuple(equity[s] for s in sorted(constituent_symbols)),
     )
 

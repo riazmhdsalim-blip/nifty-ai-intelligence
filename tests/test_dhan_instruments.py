@@ -90,3 +90,67 @@ def test_resolve_nifty50_uses_exact_index_aliases_and_all_50_equities():
     assert len(resolved.constituent_keys) == 50
     assert len(set(resolved.constituent_keys)) == 50
     assert resolved.symbols == tuple(sorted(symbols))
+
+
+def test_resolve_nifty50_prefers_sem_trading_symbol_and_strips_nse_series_suffix():
+    import csv
+    import io
+
+    from nifty_ai_intelligence.dhan_instruments import resolve_nifty50_instruments
+
+    symbols = [
+        "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK",
+        "BAJAJ-AUTO", "BAJAJFINSV", "BAJFINANCE", "BEL", "BHARTIARTL",
+        "BSE", "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL",
+        "GRASIM", "HCLTECH", "HDFCBANK", "HDFCLIFE", "HINDALCO", "HINDUNILVR",
+        "ICICIBANK", "INDIGO", "INFY", "ITC", "JIOFIN", "JSWSTEEL", "KOTAKBANK",
+        "LT", "M&M", "MARUTI", "MAXHEALTH", "NESTLEIND", "NTPC", "ONGC",
+        "POWERGRID", "RELIANCE", "SBILIFE", "SBIN", "SHRIRAMFIN", "SUNPHARMA",
+        "TATACONSUM", "TATASTEEL", "TCS", "TECHM", "TITAN", "TMPV", "TRENT",
+        "ULTRACEMCO",
+    ]
+    constituent_csv = "Symbol\n" + "\n".join(symbols) + "\n"
+    fields = [
+        "SEM_EXM_EXCH_ID", "SEM_SEGMENT", "SEM_SMST_SECURITY_ID",
+        "SEM_INSTRUMENT_NAME", "SEM_CUSTOM_SYMBOL", "SM_SYMBOL_NAME",
+        "SEM_TRADING_SYMBOL", "SEM_SERIES",
+    ]
+    rows = [
+        ["NSE", "I", "13", "INDEX", "NIFTY 50", "NIFTY", "NIFTY", ""],
+        ["NSE", "I", "21", "INDEX", "INDIA VIX", "INDIA VIX", "INDIAVIX", ""],
+    ]
+    for i, symbol in enumerate(symbols):
+        # The descriptive symbol name is deliberately not the exchange ticker.
+        rows.append([
+            "NSE", "E", str(10000 + i), "EQUITY",
+            f"{symbol} display name", f"Company {i}",
+            f"{symbol}-EQ", "EQ",
+        ])
+    master_buffer = io.StringIO()
+    writer = csv.writer(master_buffer)
+    writer.writerow(fields)
+    writer.writerows(rows)
+
+    class Response:
+        def __init__(self, content):
+            self.content = content.encode("utf-8")
+
+        def raise_for_status(self):
+            return None
+
+    class Session:
+        def __init__(self):
+            self.responses = [Response(master_buffer.getvalue()), Response(constituent_csv)]
+
+        def get(self, *args, **kwargs):
+            return self.responses.pop(0)
+
+    resolved = resolve_nifty50_instruments(
+        Session(),
+        master_url="https://test/master.csv",
+        constituents_url="https://test/nifty.csv",
+    )
+
+    assert len(resolved.constituents) == 50
+    assert resolved.symbols == tuple(sorted(symbols))
+    assert resolved.constituents[0].security_id == str(10000 + symbols.index(resolved.symbols[0]))

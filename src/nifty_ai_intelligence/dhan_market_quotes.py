@@ -12,7 +12,7 @@ from math import isfinite
 import threading
 from typing import Any
 
-import requests
+from .dhan_http import DhanHTTPError, DhanHTTPSession
 
 from .dhan_instruments import DhanInstrumentSet
 from .models import InstrumentQuote
@@ -32,7 +32,7 @@ class DhanIndexQuoteClient:
         client_id: str,
         access_token: str,
         *,
-        session: requests.Session | None = None,
+        session: Any | None = None,
         timeout: int = 12,
         minimum_interval: float = 1.05,
     ):
@@ -42,7 +42,7 @@ class DhanIndexQuoteClient:
             raise ValueError("timeout must be positive and quote interval must be at least one second")
         self.client_id = client_id.strip()
         self._token = access_token.strip()
-        self._session = session or requests.Session()
+        self._session = session or DhanHTTPSession()
         self._timeout = timeout
         self._minimum_interval = minimum_interval
         self._lock = threading.Lock()
@@ -109,7 +109,7 @@ class DhanIndexQuoteClient:
             result = response.json()
         except DhanMarketQuoteError:
             raise
-        except (requests.RequestException, ValueError) as exc:
+        except (DhanHTTPError, ValueError) as exc:
             raise DhanMarketQuoteError(
                 f"Dhan index quote request failed ({type(exc).__name__})"
             ) from exc

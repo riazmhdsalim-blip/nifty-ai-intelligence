@@ -622,6 +622,29 @@ class PaperTradingEngine:
             )
         return tuple(outcomes)
 
+    def manage_open_positions(self, *, now: datetime | None = None) -> tuple[PaperOutcome, ...]:
+        """Independently manage open positions without requiring a fresh NIFTY snapshot."""
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or current.utcoffset() is None:
+            raise ValueError("now must be timezone-aware")
+        positions = self._open_positions()
+        if not positions:
+            return ()
+        if self.options is None:
+            return (PaperOutcome("monitor_error", "Upstox option-data client is unavailable"),)
+        try:
+            exchange_status = self.options.get_market_status("NSE")
+        except Exception as exc:
+            self._append(
+                "paper_market_status_error",
+                {
+                    "at": current.astimezone(timezone.utc).isoformat(),
+                    "error_type": type(exc).__name__,
+                },
+            )
+            return (PaperOutcome("monitor_error", "NSE market status is unavailable; position is left unchanged"),)
+        return self._manage_positions(current, exchange_status)
+
     def process_snapshot(
         self,
         snapshot: MarketSnapshot,
@@ -635,28 +658,8 @@ class PaperTradingEngine:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None or current.utcoffset() is None:
             raise ValueError("now must be timezone-aware")
-        active_positions = self._open_positions()
-        management_outcomes: tuple[PaperOutcome, ...] = ()
-        if active_positions:
-            if self._last_management_at and (
-                current - self._last_management_at
-            ).total_seconds() < self.settings.management_interval_seconds:
-                return (PaperOutcome("holding", "Open paper position is being monitored"),)
-            if self.options is None:
-                return (PaperOutcome("monitor_error", "Upstox option-data client is unavailable"),)
-            try:
-                exchange_status = self.options.get_market_status("NSE")
-            except Exception as exc:
-                self._append(
-                    "paper_market_status_error",
-                    {
-                        "at": current.astimezone(timezone.utc).isoformat(),
-                        "error_type": type(exc).__name__,
-                    },
-                )
-                return (PaperOutcome("monitor_error", "NSE market status is unavailable; position is left unchanged"),)
-            management_outcomes = self._manage_positions(current, exchange_status)
-            return management_outcomes or (PaperOutcome("holding", "Open paper position is being monitored"),)
+        if self._open_positions():
+            return (PaperOutcome("holding", "Open paper position is managed by the independent position monitor"),)
 
         if decision.verdict == Verdict.WAIT:
             return (PaperOutcome("idle", "Judge verdict is WAIT"),)

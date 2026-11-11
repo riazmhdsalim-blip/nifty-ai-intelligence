@@ -37,7 +37,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 ## Existing components that must be migrated
 
 1. Instrument resolution: replace Upstox instrument keys with Dhan exchange-segment + Security ID mapping, preserving exactly the NIFTY 50 constituents plus NIFTY index and India VIX.
-2. Live feed: replace Upstox V3 authorization and Protobuf decoder with Dhan WebSocket authentication, subscription messages, and binary packet decoding.
+2. Live feed: replace Upstox V3 authorization and Protobuf decoder with Dhan WebSocket authentication, subscription messages and binary packet decoding for 50 NSE cash constituents. NIFTY and India VIX are sourced through the documented REST OHLC Market Quote endpoint because the v2 WebSocket Index Packet payload is undocumented.
 3. Snapshot builder: adapt provider events into the existing immutable `MarketSnapshot` schema without weakening provider timestamps, completeness, or stale-data rejection.
 4. Option data: replace Upstox contracts, option chain and market-status calls with Dhan instrument-master, expiry-list, option-chain and exchange-status equivalents. Preserve the existing normalized option contract/quote interface consumed by the paper engine.
 5. Authentication/runtime: replace Upstox token-notifier workflow with a Dhan Cloud-compatible runtime and authentication approach. Do not assume the existing FastAPI/Render service can run unchanged inside Dhan Cloud.

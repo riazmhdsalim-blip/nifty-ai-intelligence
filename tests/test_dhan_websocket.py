@@ -30,3 +30,28 @@ def test_decode_quote_packet():
     decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
     assert decoded["ltp"] == pytest.approx(22500.5)
     assert decoded["volume"] == 100000
+
+
+def test_decode_full_packet_uses_documented_ltt_and_volume_offsets():
+    # Dhan v2 FULL packet: 8-byte header + 55-byte quote/OI section + 100-byte depth.
+    header = struct.pack("<BHBI", 8, 163, 1, 12345)
+    core = struct.pack(
+        "<fHi f i i i i i i f f f f".replace(" ", ""),
+        22510.25, 40, 1730000000, 22500.0, 125000, 3000, 4000,
+        0, 0, 0, 22400.0, 0.0, 22600.0, 22300.0,
+    )
+    depth = bytes(100)
+    packet = header + core + depth
+    assert len(packet) == 163
+    decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
+    assert decoded["ltp"] == pytest.approx(22510.25)
+    assert decoded["ltt"] == 1730000000
+    assert decoded["volume"] == 125000
+    assert decoded["kind"] == "full"
+
+
+def test_decode_previous_close_is_float_and_open_interest_is_not_used_as_close():
+    packet = struct.pack("<BHBI", 6, 16, 1, 12345) + struct.pack("<fI", 22450.75, 987654)
+    decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
+    assert decoded["previous_close"] == pytest.approx(22450.75)
+    assert decoded["previous_close"] != 987654

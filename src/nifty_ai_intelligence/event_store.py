@@ -27,11 +27,11 @@ class SQLiteEventStore:
     """SQLite WAL-backed append-only event journal; no broker or network access."""
 
     def __init__(self, database_path: str | Path):
-        self.database_path = str(database_path)
-        if self.database_path != ":memory:":
-            Path(self.database_path).expanduser().resolve().parent.mkdir(
-                parents=True, exist_ok=True
-            )
+        if str(database_path) == ":memory:":
+            raise ValueError("Use a file-backed SQLite database so events survive restarts")
+        resolved_path = Path(database_path).expanduser().resolve()
+        resolved_path.parent.mkdir(parents=True, exist_ok=True)
+        self.database_path = str(resolved_path)
         self._initialise()
 
     def _connect(self) -> sqlite3.Connection:

@@ -89,6 +89,7 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
                         instruments,
                         now=local_now,
                         expected_timestamp=None,
+                        max_workers=5,
                     )
                     if bar.candle_timestamp != last_candle_timestamp:
                         store.append(

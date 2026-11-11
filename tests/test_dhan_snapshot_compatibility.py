@@ -51,3 +51,72 @@ def test_dhan_event_maps_into_shared_snapshot_builder_without_provider_translati
     assert len(snapshot.constituent_quotes) == 50
     assert all(q.volume == 123456 for q in snapshot.constituent_quotes)
     assert validate_snapshot(snapshot, now=NOW) == ()
+
+
+def test_dhan_rest_index_quotes_combine_with_websocket_equities():
+    from nifty_ai_intelligence.models import InstrumentQuote
+
+    instruments = dhan_instruments()
+    builder = LiveFeedSnapshotBuilder(instruments)
+    equity_keys = instruments.constituent_keys
+    feeds = {}
+    for key in equity_keys:
+        feeds[key] = {
+            "ltpc": {"ltp": 100.5, "cp": 100.0, "ltt": LTT_MS},
+            "volume": 12345,
+        }
+    builder.ingest(
+        DhanFeedEvent(
+            received_at=NOW,
+            provider_timestamp_ms=LTT_MS,
+            message_type="live_feed",
+            feeds=feeds,
+            market_info={},
+        )
+    )
+    builder.ingest_quotes({
+        instruments.index_key: InstrumentQuote(
+            instruments.index_key, 25000.0, 24950.0, None, NOW
+        ),
+        instruments.vix_key: InstrumentQuote(
+            instruments.vix_key, 14.5, 14.0, None, NOW
+        ),
+    })
+
+    snapshot = builder.build(now=NOW)
+
+    assert snapshot.required_data_complete is True
+    assert snapshot.index_quote.last_price == 25000.0
+    assert snapshot.index_quote.previous_close == 24950.0
+    assert snapshot.india_vix == 14.5
+    assert len(snapshot.constituent_quotes) == 50
+    assert validate_snapshot(snapshot, now=NOW) == ()
+
+
+def test_dhan_rest_index_quotes_do_not_hide_missing_index_data():
+    from nifty_ai_intelligence.models import InstrumentQuote
+
+    instruments = dhan_instruments()
+    builder = LiveFeedSnapshotBuilder(instruments)
+    feeds = {
+        key: {
+            "ltpc": {"ltp": 100.5, "cp": 100.0, "ltt": LTT_MS},
+            "volume": 12345,
+        }
+        for key in instruments.constituent_keys
+    }
+    builder.ingest(
+        DhanFeedEvent(NOW, LTT_MS, "live_feed", feeds, {})
+    )
+    builder.ingest_quotes({
+        instruments.index_key: InstrumentQuote(
+            instruments.index_key, 25000.0, 24950.0, None, NOW
+        ),
+    })
+
+    snapshot = builder.build(now=NOW)
+
+    assert snapshot.required_data_complete is False
+    assert snapshot.india_vix is None
+    assert any("Missing live feed quote: IDX_I|21" in note
+               for note in snapshot.data_quality_notes)

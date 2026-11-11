@@ -48,7 +48,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 
 - Dhan Cloud's account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, allowed dependencies, secrets variables and pricing must still be confirmed in the logged-in workspace or with Dhan support. The public portal illustrates a 6h10m market-session run, but does not publish that as a universal limit.
 - Dhan option-chain API is rate-limited to one unique request every 3 seconds. The paper position supervisor must not depend on repeated option-chain calls faster than this; use the WebSocket for live option quotes where supported or rate-limit requests.
-- Dhan's binary WebSocket protocol and exchange-segment/security-ID mapping require fixture-based tests before live connection.
+- Dhan's binary WebSocket protocol and exchange-segment/security-ID mapping require fixture-based tests before live connection. NIFTY and India VIX now use the REST OHLC snapshot route; live validation must confirm `IDX_I` support and the returned close/reference-close semantics for both index instruments.
 - Dhan option-chain data supplies Greeks, top bid/ask, quantities, OI and volume, but the response does not provide a per-contract exchange timestamp. Treat response receipt time conservatively and retain two-sided quote/depth checks.
 - Dhan adapter's exchange status currently remains `UNKNOWN` by design; this blocks paper entries until an authoritative status/calendar solution is validated.
 - SQLite WAL recovery works locally, but Cloud filesystem durability is not confirmed. Never rely on an unverified ephemeral file for open paper-position state.

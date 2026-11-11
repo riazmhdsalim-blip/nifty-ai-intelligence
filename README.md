@@ -56,11 +56,12 @@ Official NIFTY constituents + Upstox instrument master
 - NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
 - Strict 15-minute index/constituent alignment analysis with breadth, strongest/weakest movers, and equal-weight average move (not index-weighted contribution).
 - One-shot snapshot collection command.
-- Upstox V3 WebSocket authorization, Protobuf decoding, and bounded reconnect loop (stream smoke test only; not yet integrated into snapshots).
+- Upstox V3 WebSocket authorization, Protobuf decoding, and bounded reconnect loop with stable-connection retry accounting.
+- Live feed cache that builds a shared immutable quote snapshot only when all 52 required instruments have fresh provider-timestamped updates.
 - Unit tests and GitHub Actions test workflow.
 
 ## Not yet implemented
-- Integration of WebSocket ticks into the shared snapshot builder and session state.
+- Long-running live market-session supervisor, heartbeat/market-status handling, and session state orchestration.
 - Multi-instrument candle collection/orchestration and session-level storage.
 - Verified official index weights for true weighted constituent contribution calculations.
 - Bull and Bear LLM agents and an independent evidence-grounded Judge.

@@ -51,7 +51,7 @@ def test_resolve_nifty50_uses_exact_index_aliases_and_all_50_equities():
     from nifty_ai_intelligence.dhan_instruments import resolve_nifty50_instruments
 
     symbols = [f"STOCK{i:02d}" for i in range(50)]
-    constituent_csv = "Symbol\\n" + "\\n".join(symbols) + "\\n"
+    constituent_csv = "Symbol\n" + "\n".join(symbols) + "\n"
     fields = [
         "SEM_EXM_EXCH_ID", "SEM_SEGMENT", "SEM_SMST_SECURITY_ID",
         "SEM_INSTRUMENT_NAME", "SEM_CUSTOM_SYMBOL", "SM_SYMBOL_NAME",

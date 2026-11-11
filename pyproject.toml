@@ -4,10 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nifty-ai-intelligence"
-version = "0.2.0"
+version = "0.3.0"
 description = "Read-only NIFTY 50 Bull, Bear and Judge market intelligence system"
 requires-python = ">=3.11"
-dependencies = ["requests>=2.31,<3"]
+dependencies = [
+  "requests>=2.31,<3",
+  "websockets>=12,<14",
+  "protobuf>=4.25.3,<6",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

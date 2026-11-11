@@ -70,7 +70,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
 - [x] Add Dhan Cloud upload entrypoint (`main.py`) with account global-variable injection, `requirements.txt`, and a fail-closed initial paper kill switch.
 - [ ] Select and implement a durable event-store adapter; validate process termination/restart and open-position recovery against it before enabling paper entries.
-- [x] Run CI and fixture-based tests; latest current-head CI passed 151 tests and Docker build. Static scope confirms no broker order calls in the Dhan adapters.
+- [x] Run CI and fixture-based tests; current branch head `6018a23bc42d0c1d7886f29d60c1f75d14059775` passed GitHub Actions run [#193](https://github.com/riazmhdsalim-blip/nifty-ai-intelligence/actions/runs/43011044245): 165 tests passed and Docker image build succeeded. Static scope confirms no broker order calls in the Dhan adapters.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
 - [ ] Run paper trading only; real-money execution remains disabled and outside this migration.
 

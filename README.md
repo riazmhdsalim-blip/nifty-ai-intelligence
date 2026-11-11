@@ -27,6 +27,11 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 - Live Bull/Bear/Judge pipeline now requires the same fresh aligned 15-minute analysis and the quote snapshot to point in the same direction; missing, stale, or opposing evidence forces WAIT.
 - Deterministic Bull and Bear research agents that calculate NIFTY's move from previous close, 50-stock breadth, and equal-weight constituent average from the same validated snapshot.
 - Judge orchestration that emits BUY CALL, BUY PUT, or WAIT, validates each agent's mandate/evidence/invalidation, and fails closed on conflicts. Agent reports, opposing evidence, and Judge decisions are journalled with their source snapshot.
+- Strict historical CSV dataset validator requiring NIFTY plus all 50 constituents at every timestamp, with a constant prior-session close per instrument.
+- Upstox historical downloader for 15-minute candles and prior daily closes, using bounded concurrency and 28-day request windows; output is atomically written and revalidated.
+- Next-bar-open, same-session NIFTY directional spot-proxy backtester with 1-, 2-, and 4-bar horizons, win rate, average/median return, profit factor, and favourable/adverse excursion statistics.
+- 70/30 chronological walk-forward split and 32-candidate threshold calibration on training sessions only, with a minimum training sample gate.
+- Authenticated cloud endpoint to download up to 31 calendar days of history and run the walk-forward report without a local workstation.
 - Cloud HTTP service with health/readiness endpoints.
 - Upstox semi-automated daily token approval request and notifier webhook. Approved tokens are held in process memory only and are never written to SQLite or Git.
 - Docker image, Render deployment blueprint, and token-validation tests.
@@ -34,7 +39,8 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 ## Not yet implemented
 
 - Market-holiday-aware scheduling and full operational alerting.
-- Historical backtesting and calibration of the initial daily/15-minute thresholds; official index-weighted constituent contribution calculations.
+- A real Upstox historical-data backtest has not yet been run; that requires activated cloud hosting and a user-approved daily Upstox token.
+- Validation of calibrated thresholds across multiple independent walk-forward windows and market regimes; official index-weighted constituent contribution calculations.
 - LLM-powered Bull and Bear reasoning and an LLM-supported evidence-grounded Judge. The current agent layer is intentionally deterministic and provider-neutral; no LLM API has been selected or connected.
 - Option-chain/contract selection, liquidity and volatility suitability.
 - Historical backtesting and paper-trading simulation.
@@ -46,6 +52,25 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 The first Bull/Bear implementation is a transparent rule-based baseline, not a language-model agent. It uses these initial defaults: NIFTY move of at least 0.10% from previous close, equal-weight average stock move of at least 0.05% in the same direction, and at least 60% of the 50 constituents advancing or declining. The Judge's initial rule-strength gate is 65/100. The score is **not a probability, expected return, or win-rate estimate**. These thresholds are engineering defaults only; historical validation and paper-trading calibration are required before they can be treated as decision rules.
 
 This first version analyses current quotes against previous close and requires confirmation from a completed, timestamp-aligned 15-minute candle across the NIFTY index and all 50 constituents. It does not yet use broader intraday market structure, option-chain data, Greeks, volatility surfaces, liquidity, or event/news context. A BUY CALL/BUY PUT output is a directional research verdict only, not an order instruction.
+
+## Historical backtesting: method and limits
+
+The cloud backtest uses one row per 15-minute candle for the NIFTY 50 index and each of its 50 constituents. The prior trading-session close is attached to every instrument row. A timestamp is rejected unless all 51 instruments are present exactly once and share the same interval.
+
+Signals are evaluated only after a 15-minute bar is complete. A directional NIFTY proxy entry is simulated at the **next bar open**, with exits after 1, 2, or 4 bars. Trades are never carried overnight. Threshold calibration uses the first 70% of chronological trading sessions and scores the later 30% as an untouched holdout. The calibration grid contains 32 initial threshold combinations and requires at least 30 training trades for a candidate to qualify.
+
+These are **underlying-index direction tests, not options backtests**. They do not model option premiums, expiry, strike selection, implied volatility, Greeks, bid/ask spread, brokerage, taxes, slippage, position sizing, or simultaneous position/capital constraints. Results must not be interpreted as expected option returns or live profitability. The initial threshold grid is research-only and requires testing across more than one market period.
+
+Upstox documents 15-minute historical candles from January 2022, with a maximum one-month retrieval window for 1–15 minute intervals. Requests are split into 28-day windows: [Upstox Historical Candle V3 documentation](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/).
+
+### Cloud backtest trigger (after deployment)
+
+A valid, approved Upstox access token must be active with at least 30 minutes remaining. The authenticated endpoint accepts a JSON body with `start_date` and `end_date`, spanning no more than 31 calendar days and not earlier than January 2022:
+
+- `POST /admin/backtest` with header `X-Admin-Secret` set to the same private `UPSTOX_WEBHOOK_SECRET` stored in Render.
+- `GET /admin/backtest/status` with the same header to retrieve progress and the completed walk-forward result.
+
+The admin secret is sent in a header, not in the URL. The endpoint only downloads candles and records research results; it cannot place orders. The cloud service is still **not activated**, so no market-history data has been downloaded or backtested yet.
 
 ## Cloud operation (prepared, not activated)
 

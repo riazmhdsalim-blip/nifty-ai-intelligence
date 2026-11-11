@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from typing import Any
 
@@ -10,6 +10,51 @@ import requests
 
 from .dhan_instruments import DhanInstrument, load_dhan_master, resolve_nifty_option_contracts
 from .options import OptionChainSnapshot, OptionContract, OptionQuote, OptionsDataError
+
+
+def select_nifty_expiry(
+    expiries: list[str] | tuple[str, ...],
+    selector: str,
+    *,
+    today: date | None = None,
+) -> str:
+    """Select the requested weekly/monthly NIFTY expiry without silent fallback."""
+    current_day = today or datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    try:
+        future = sorted({
+            date.fromisoformat(str(item))
+            for item in expiries
+            if date.fromisoformat(str(item)) >= current_day
+        })
+    except (TypeError, ValueError) as exc:
+        raise OptionsDataError("Dhan returned an invalid option expiry date") from exc
+    if not future:
+        raise OptionsDataError("No future NIFTY option expiry is available")
+
+    weekly_offsets = {"current_week": 0, "next_week": 1, "far_week": 2}
+    if selector in weekly_offsets:
+        index = weekly_offsets[selector]
+        if index >= len(future):
+            raise OptionsDataError(f"Dhan has no expiry available for selector {selector}")
+        return future[index].isoformat()
+
+    monthly_offsets = {"current_month": 0, "next_month": 1, "far_month": 2}
+    if selector in monthly_offsets:
+        offset = monthly_offsets[selector]
+        month_index = current_day.month - 1 + offset
+        target_year = current_day.year + month_index // 12
+        target_month = month_index % 12 + 1
+        candidates = [
+            expiry for expiry in future
+            if expiry.year == target_year and expiry.month == target_month
+        ]
+        if not candidates:
+            raise OptionsDataError(f"Dhan has no expiry available for selector {selector}")
+        # The final listed expiry in a calendar month is the monthly expiry
+        # (including exchange holiday adjustments reflected in Dhan's list).
+        return max(candidates).isoformat()
+
+    raise OptionsDataError(f"Unsupported Dhan option expiry selector: {selector}")
 
 
 class DhanOptionsClient:
@@ -52,11 +97,7 @@ class DhanOptionsClient:
         expiries = self._post("/optionchain/expirylist", {"UnderlyingScrip": int(underlying_key.split("|")[-1]), "UnderlyingSeg": "IDX_I"}).get("data")
         if not isinstance(expiries, list) or not expiries:
             raise OptionsDataError("Dhan returned no active NIFTY option expiries")
-        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-        future = sorted(str(x) for x in expiries if str(x) >= today.isoformat())
-        if not future:
-            raise OptionsDataError("No future NIFTY option expiry is available")
-        expiry = future[0] if expiry_selector == "current_week" else (future[1] if len(future) > 1 else future[0])
+        expiry = select_nifty_expiry(expiries, expiry_selector)
         contracts = resolve_nifty_option_contracts(self._master(), expiry=expiry)
         return tuple(OptionContract(
             instrument_key=f"{x.exchange_segment}|{x.security_id}",
@@ -82,7 +123,7 @@ class DhanOptionsClient:
         data = payload.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("oc"), dict):
             raise OptionsDataError("Dhan option-chain response is missing strike data")
-        observed = datetime.now(timezone.utc)
+        observed = datetime.now(ZoneInfo("UTC"))
         spot = float(data.get("last_price", 0))
         if spot <= 0:
             raise OptionsDataError("Dhan option chain has invalid underlying LTP")
@@ -129,10 +170,6 @@ class DhanOptionsClient:
         return OptionChainSnapshot(expiry, spot, quotes, observed)
 
     def get_market_status(self, exchange: str = "NSE") -> str:
-        # Dhan does not expose a directly equivalent public exchange-status API here.
-        # Fail closed outside regular NSE hours; market holidays remain a known limitation.
-        if exchange != "NSE":
-            return "UNKNOWN"
-        # No authoritative NSE holiday/session status is available in this adapter yet.
-        # Fail closed rather than treating a weekday/clock check as proof the exchange is open.
+        # No authoritative two-state NSE session-status contract has been verified.
+        # Return UNKNOWN rather than infer an open market from a weekday/clock check.
         return "UNKNOWN"

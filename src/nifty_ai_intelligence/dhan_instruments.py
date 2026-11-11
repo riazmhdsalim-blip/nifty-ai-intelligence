@@ -167,7 +167,11 @@ def resolve_nifty_option_contracts(
         option_type = _first(row, "SEM_OPTION_TYPE", "OPTION_TYPE").upper()
         if exchange != "NSE" or segment != "D" or instrument != "OPTIDX":
             continue
-        if underlying and "NIFTY" not in underlying:
+        contract_symbol = _first(row, "SEM_CUSTOM_SYMBOL", "DISPLAY_NAME", "SEM_TRADING_SYMBOL", "SYMBOL_NAME").upper()
+        if underlying:
+            if underlying != "NIFTY":
+                continue
+        elif not contract_symbol.startswith("NIFTY "):
             continue
         if not expiry_raw:
             continue

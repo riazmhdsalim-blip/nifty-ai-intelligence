@@ -37,6 +37,22 @@ class DhanInstrumentSet:
     constituents: tuple[DhanInstrument, ...]
 
     @property
+    def index_key(self) -> str:
+        return f"{self.index.exchange_segment}|{self.index.security_id}"
+
+    @property
+    def vix_key(self) -> str:
+        return f"{self.vix.exchange_segment}|{self.vix.security_id}"
+
+    @property
+    def constituent_keys(self) -> tuple[str, ...]:
+        return tuple(f"{x.exchange_segment}|{x.security_id}" for x in self.constituents)
+
+    @property
+    def symbols(self) -> tuple[str, ...]:
+        return tuple(x.symbol for x in self.constituents)
+
+    @property
     def all_instruments(self) -> tuple[DhanInstrument, ...]:
         return (self.index, self.vix, *self.constituents)
 

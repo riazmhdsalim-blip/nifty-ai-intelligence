@@ -16,7 +16,8 @@ Set these in a secure local environment or Dhan Cloud secret manager. Never comm
 ## Implemented in this branch
 
 - Dhan official scrip-master CSV resolver for NIFTY 50 equity Security IDs, NIFTY index and India VIX.
-- Dhan v2 binary WebSocket decoder for ticker, quote, full and previous-close packet families; subscriptions are batched at 100 instruments per JSON request.
+- Dhan v2 binary WebSocket decoder for ticker, quote, full and previous-close packet families; the WebSocket subscribes to the 50 NIFTY cash constituents only.
+- NIFTY and India VIX index snapshots are obtained separately through the documented Dhan Market Quote OHLC REST endpoint (`IDX_I` segment), at a 1.2-second polling interval to remain below the documented one-request-per-second Quote API limit. Dhan v2 WebSocket response code 1 is not decoded because its payload layout is not documented; no binary offsets are guessed.
 - Dhan option expiry and option-chain client, normalized into the existing option contract/quote data classes used by the paper engine.
 - Dhan historical candle requests are serialized by a shared process-level pacer at 210 ms minimum spacing (below the documented 5 requests/second Data API limit); the Dhan aligned collector uses at most five workers.
 - No Dhan order API methods are implemented in these adapters.

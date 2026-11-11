@@ -278,3 +278,20 @@ def test_judge_snapshot_processing_does_not_poll_or_manage_existing_position(tmp
     )[0]
     assert result.action == "holding"
     assert options.chain_calls == chain_calls
+
+
+def test_open_position_is_managed_even_if_no_valid_market_snapshot_arrives(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+    assert engine.process_snapshot(snapshot, decision, now=NOW)[0].action == "opened"
+
+    later = NOW + timedelta(seconds=6)
+    options.chain = make_chain(later, call_bid=140.0, call_ask=140.10)
+
+    # Position monitoring requires no MarketSnapshot or new Judge report.
+    outcome = engine.manage_open_positions(now=later)[0]
+    assert outcome.action == "closed"
+    assert outcome.reason.endswith("TARGET")

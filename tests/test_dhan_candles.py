@@ -95,8 +95,8 @@ def test_request_pacer_enforces_shared_minimum_interval(monkeypatch):
         clock["slept"].append(seconds)
         clock["now"] += seconds
 
-    monkeypatch.setattr(module.time, "monotonic", monotonic)
-    monkeypatch.setattr(module.time, "sleep", sleep)
+    monkeypatch.setattr(module.time_module, "monotonic", monotonic)
+    monkeypatch.setattr(module.time_module, "sleep", sleep)
     pacer = module._RequestPacer(minimum_interval=0.21)
 
     pacer.wait()

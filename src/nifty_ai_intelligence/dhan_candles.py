@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 import threading
-import time
+import time as time_module
 
 from .candles import Candle, CandleDataError
 
@@ -25,10 +25,10 @@ class _RequestPacer:
 
     def wait(self) -> None:
         with self._lock:
-            now = time.monotonic()
+            now = time_module.monotonic()
             delay = self._next_request_at - now
             if delay > 0:
-                time.sleep(delay)
+                time_module.sleep(delay)
                 now = time.monotonic()
             self._next_request_at = now + self.minimum_interval
 

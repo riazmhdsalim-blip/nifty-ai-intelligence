@@ -157,7 +157,7 @@ def fifteen_minute_payload(bar: CollectedFifteenMinuteBar) -> dict:
             for item in result.strongest
         ],
         "weakest": [
-            {"symbol": item.symbol, "change_pct": item.change_pct}
+            {"symbol": item.symbol, "open": item.open, "close": item.close, "change_pct": item.change_pct}
             for item in result.weakest
         ],
     }

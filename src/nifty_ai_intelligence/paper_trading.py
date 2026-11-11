@@ -156,7 +156,7 @@ class PaperTradingEngine:
     def __init__(
         self,
         store: SQLiteEventStore,
-        options_client: UpstoxOptionsClient,
+        options_client: UpstoxOptionsClient | None,
         *,
         settings: PaperSettings | None = None,
     ):
@@ -193,6 +193,23 @@ class PaperTradingEngine:
                 if event.payload.get("local_date") == local_date.isoformat():
                     total += float(event.payload.get("realised_pnl", 0.0))
         return total
+
+    def _kill_switch_active(self) -> bool:
+        configured = os.getenv("PAPER_KILL_SWITCH", "false").strip().lower() in {"1", "true", "yes", "on"}
+        events = [event for event in self._events() if event.event_type == "paper_kill_switch_set"]
+        return configured or (bool(events) and bool(events[-1].payload.get("active")))
+
+    def set_kill_switch(self, active: bool, *, source: str = "admin") -> None:
+        if not isinstance(active, bool):
+            raise ValueError("kill switch state must be boolean")
+        self._append(
+            "paper_kill_switch_set",
+            {
+                "active": active,
+                "source": source,
+                "changed_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
 
     def _daily_entries(self, local_date: date) -> list[dict[str, Any]]:
         return [
@@ -315,6 +332,8 @@ class PaperTradingEngine:
         self,
         now: datetime,
     ) -> tuple[tuple[OptionContract, ...], OptionChainSnapshot]:
+        if self.options is None:
+            raise ValueError("Upstox option-data client is not configured")
         contracts = self.options.get_option_contracts(
             expiry_selector=self.settings.expiry_selector
         )
@@ -395,7 +414,7 @@ class PaperTradingEngine:
             market_data_valid=True,
             broker_healthy=True,
             within_trading_session=True,
-            kill_switch_active=os.getenv("PAPER_KILL_SWITCH", "false").strip().lower() in {"1", "true", "yes", "on"},
+            kill_switch_active=self._kill_switch_active(),
             daily_realised_pnl=closed_pnl,
             daily_unrealised_pnl=0.0,
             open_positions=len(self._open_positions()),
@@ -459,6 +478,9 @@ class PaperTradingEngine:
         self._last_management_at = now
         outcomes: list[PaperOutcome] = []
         for position_id, position in positions.items():
+            if self.options is None:
+                outcomes.append(PaperOutcome("monitor_error", "Upstox option-data client is unavailable"))
+                continue
             try:
                 chain = self.options.get_option_chain(str(position["expiry"]))
             except Exception as exc:
@@ -577,6 +599,12 @@ class PaperTradingEngine:
         active_positions = self._open_positions()
         management_outcomes: tuple[PaperOutcome, ...] = ()
         if active_positions:
+            if self._last_management_at and (
+                current - self._last_management_at
+            ).total_seconds() < self.settings.management_interval_seconds:
+                return (PaperOutcome("holding", "Open paper position is being monitored"),)
+            if self.options is None:
+                return (PaperOutcome("monitor_error", "Upstox option-data client is unavailable"),)
             try:
                 exchange_status = self.options.get_market_status("NSE")
             except Exception as exc:
@@ -602,6 +630,8 @@ class PaperTradingEngine:
 
         self._last_entry_attempt_at = current
         try:
+            if self.options is None:
+                raise ValueError("Upstox option-data client is not configured")
             exchange_status = self.options.get_market_status("NSE")
             outcome = self._open_trade(
                 snapshot,
@@ -634,6 +664,7 @@ class PaperTradingEngine:
         entries_today = self._daily_entries(today)
         return {
             "enabled": self.settings.enabled,
+            "kill_switch_active": self._kill_switch_active(),
             "mode": "PAPER_ONLY",
             "open_positions": list(open_positions.values()),
             "open_position_count": len(open_positions),

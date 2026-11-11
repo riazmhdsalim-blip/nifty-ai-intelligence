@@ -31,7 +31,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - Dhan option chain provides underlying LTP, strikes, CE/PE quotes, bid/ask, quantities, volume, OI, Greeks and IV. The documented option-chain limit is one unique request every 3 seconds.
 - Dhan's instrument master provides Security IDs, exchange segment, symbol, expiry, strike, option type, lot size and tick size.
 - Individual access tokens are valid for 24 hours. Dhan documents TOTP-based token generation and token renewal for active web-generated tokens.
-- Dhan documents a ₹499 + applicable taxes monthly Data API subscription. Confirm the current Dhan Cloud runtime price/entitlements in the user's account before activation.
+- Dhan documents a ₹499 + applicable taxes monthly Data API subscription; the user's account UI confirms that this plan is active. Cloud compute usage is separate: the user's Cloud usage page showed 100 free credits and 0 credits used; the displayed page did not provide an hourly cost estimate.
 - Dhan documents static IP whitelisting for order placement APIs. This migration remains paper-only, so no static IP or order API setup is required for the current stage.
 
 ## Existing components that must be migrated

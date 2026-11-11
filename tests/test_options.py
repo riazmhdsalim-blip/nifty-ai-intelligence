@@ -50,7 +50,7 @@ def test_contract_client_extracts_lot_size_and_expiry():
             "strike_price": 24000,
             "instrument_type": "CE",
             "lot_size": 25,
-            "tick_size": 0.05,
+            "tick_size": 5,
             "freeze_quantity": 1800,
         }],
     })
@@ -58,6 +58,7 @@ def test_contract_client_extracts_lot_size_and_expiry():
     contracts = client.get_option_contracts(expiry_selector="current_week")
     assert contracts[0].instrument_key == "NSE_FO|12345"
     assert contracts[0].lot_size == 25
+    assert contracts[0].tick_size == 0.05  # raw Upstox value 5 paise -> ₹0.05
     assert contracts[0].expiry == "2026-11-26"
     assert session.calls[0][1]["params"]["expiry_date"] == "current_week"
 

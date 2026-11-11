@@ -6,8 +6,18 @@ from math import isfinite
 from typing import Any, Mapping, Protocol
 from uuid import uuid4
 
-from .instruments import InstrumentSet
 from .models import InstrumentQuote, MarketSnapshot
+
+
+class InstrumentSetLike(Protocol):
+    """Minimum instrument-set shape shared by Upstox and Dhan providers."""
+    index_key: str
+    vix_key: str
+    constituent_keys: tuple[str, ...]
+    symbols: tuple[str, ...]
+
+    @property
+    def all_quote_keys(self) -> tuple[str, ...]: ...
 
 
 class FeedEventLike(Protocol):
@@ -73,7 +83,7 @@ def _to_quote(key: str, feed: Mapping[str, Any]) -> InstrumentQuote:
 class LiveFeedSnapshotBuilder:
     """Accumulate live-feed timestamps and explicit REST observation timestamps."""
 
-    def __init__(self, instruments: InstrumentSet):
+    def __init__(self, instruments: InstrumentSetLike):
         if len(instruments.constituent_keys) != 50 or len(set(instruments.constituent_keys)) != 50:
             raise ValueError("InstrumentSet must contain exactly 50 unique constituent keys")
         self.instruments = instruments

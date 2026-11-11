@@ -116,28 +116,42 @@ class CloudRuntime:
                 pass
         self.monitor_task = asyncio.create_task(self._supervise_monitor(token))
 
+    async def _run_read_only_services(self, token: ApprovedToken) -> None:
+        tasks = [
+            asyncio.create_task(
+                run_live_monitor(
+                    access_token=token.access_token,
+                    database_path=self.database_path,
+                )
+            ),
+            asyncio.create_task(
+                run_fifteen_minute_monitor(
+                    access_token=token.access_token,
+                    database_path=self.database_path,
+                    expires_at=token.expires_at,
+                )
+            ),
+        ]
+        try:
+            await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
     async def _supervise_monitor(self, token: ApprovedToken) -> None:
         try:
             while not self._stopping and datetime.now(timezone.utc) < token.expires_at:
                 remaining = (token.expires_at - datetime.now(timezone.utc)).total_seconds()
                 try:
                     await asyncio.wait_for(
-                        asyncio.gather(
-                            run_live_monitor(
-                                access_token=token.access_token,
-                                database_path=self.database_path,
-                            ),
-                            run_fifteen_minute_monitor(
-                                access_token=token.access_token,
-                                database_path=self.database_path,
-                                expires_at=token.expires_at,
-                            ),
-                        ),
+                        self._run_read_only_services(token),
                         timeout=max(1, remaining),
                     )
                     return
                 except asyncio.TimeoutError:
-                    LOGGER.info("Upstox token expired; read-only market monitor stopped.")
+                    LOGGER.info("Upstox token expired; read-only market monitors stopped.")
                     return
                 except asyncio.CancelledError:
                     raise

@@ -88,3 +88,32 @@ def test_websocket_subscription_contains_only_the_50_equity_constituents():
     assert len(subscribed) == 50
     assert all(item.exchange_segment == "NSE_EQ" for item in subscribed)
     assert {item.security_id for item in subscribed} == {str(1000 + i) for i in range(50)}
+
+
+@pytest.mark.parametrize(
+    ("reason_code", "reason_text"),
+    [
+        (805, "maximum active WebSocket connections exceeded"),
+        (806, "Data APIs subscription/access required"),
+        (807, "access token expired"),
+        (808, "invalid client ID"),
+        (809, "authentication failed"),
+    ],
+)
+def test_decode_dhan_server_disconnect_packet(reason_code, reason_text):
+    packet = struct.pack("<BHBIH", 50, 10, 0, 0, reason_code)
+
+    decoded = decode_packet(packet, key_by_exchange_id={})
+
+    assert decoded == {
+        "kind": "disconnect",
+        "reason_code": reason_code,
+        "reason": reason_text,
+    }
+
+
+def test_decode_dhan_server_disconnect_packet_rejects_truncation():
+    packet = struct.pack("<BHBI", 50, 8, 0, 0)
+
+    with pytest.raises(DhanFeedError, match="Truncated Dhan server-disconnection"):
+        decode_packet(packet, key_by_exchange_id={})

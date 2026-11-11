@@ -38,6 +38,8 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - Dhan option-chain API is rate-limited to one unique request every 3 seconds. The paper position supervisor must not depend on repeated option-chain calls faster than this; use the WebSocket for live option quotes where supported or rate-limit requests.
 - Dhan's binary WebSocket protocol and exchange-segment/security-ID mapping require fixture-based tests before live connection.
 - Dhan option-chain data supplies Greeks, top bid/ask, quantities, OI and volume, but the response does not provide a per-contract exchange timestamp. Treat response receipt time conservatively and retain two-sided quote/depth checks.
+- Dhan adapter's exchange status currently remains `UNKNOWN` by design; this blocks paper entries until an authoritative status/calendar solution is validated.
+- SQLite WAL recovery works locally, but Cloud filesystem durability is not confirmed. Never rely on an unverified ephemeral file for open paper-position state.
 - The 24-hour token lifecycle must be handled without embedding credentials in code or logs.
 - Dhan Cloud may not support the current FastAPI admin dashboard or a continuously running generic background process. The project may need a Dhan Cloud strategy entrypoint plus a separate lightweight status/reporting approach.
 
@@ -46,12 +48,14 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Create isolated `dhan-cloud-migration` branch; preserve `main`.
 - [x] Verify official Dhan API capabilities and published Data API subscription fee.
 - [x] Verify public Dhan Cloud runtime facts: Python 3.11, multi-file/ZIP + requirements uploads, automatic token/client-ID variables, scheduled runs and dashboard logs.
-- [ ] Confirm account-specific execution duration, restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's account.
+- [ ] Confirm account-specific maximum execution duration, restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's account.
+- [ ] Verify an authoritative NSE market-status/holiday source; Dhan options adapter currently returns UNKNOWN and correctly blocks entries.
 - [x] Implement and test Dhan instrument master resolver (fixture-based; live master validation still pending).
 - [x] Implement and test Dhan binary WebSocket decoder and normalized feed adapter (sanitized fixtures; live feed validation still pending).
 - [x] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic (fixture compatibility test for all 52 instruments).
+- [x] Add bounded 60-second retry for transient aligned 15-minute candle collection failures within the same market boundary.
 - [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
-- [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery (blocked on account-level runtime and durable-storage verification).
+- [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery (blocked on runtime duration, durable storage and authoritative market-status verification).
 - [x] Run CI and fixture-based tests; latest current-head CI passed 151 tests and Docker build. Static scope confirms no broker order calls in the Dhan adapters.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
 - [ ] Run paper trading only; real-money execution remains disabled and outside this migration.

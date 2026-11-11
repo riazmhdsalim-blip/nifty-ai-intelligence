@@ -103,6 +103,15 @@ def assess_order(
         reasons.append("A valid protective stop-loss premium is required")
     if not isfinite(proposal.estimated_worst_case_loss) or proposal.estimated_worst_case_loss <= 0:
         reasons.append("Estimated worst-case loss must be finite and positive")
+    elif isfinite(order_value) and proposal.estimated_worst_case_loss < order_value:
+        reasons.append("Estimated worst-case loss understates the full long-option premium at risk")
+
+    # A long option can lose its full premium. Never trust a caller-supplied
+    # estimate below premium × quantity when calculating remaining daily risk.
+    worst_case_loss = max(
+        order_value if isfinite(order_value) and order_value > 0 else 0.0,
+        proposal.estimated_worst_case_loss if isfinite(proposal.estimated_worst_case_loss) else 0.0,
+    )
 
     pnl_values = (context.daily_realised_pnl, context.daily_unrealised_pnl)
     if not all(isfinite(value) for value in pnl_values):
@@ -113,7 +122,7 @@ def assess_order(
         remaining_loss_budget = limits.max_daily_loss + daily_pnl
         if remaining_loss_budget <= 0:
             reasons.append("Daily loss limit has been reached")
-        elif isfinite(proposal.estimated_worst_case_loss) and proposal.estimated_worst_case_loss > remaining_loss_budget:
+        elif worst_case_loss > remaining_loss_budget:
             reasons.append("Proposed trade could breach the remaining daily loss budget")
 
     return RiskAssessment(approved=not reasons, reasons=tuple(reasons))

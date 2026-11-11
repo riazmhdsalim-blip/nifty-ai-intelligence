@@ -79,3 +79,20 @@ def test_limits_reject_nonpositive_configuration():
     import pytest
     with pytest.raises(ValueError):
         RiskLimits(0, 500, 20_000, 2_000, 1)
+
+
+def test_trade_must_fit_remaining_daily_loss_budget():
+    decision = JudgeDecision(Verdict.BUY_CALL, "snapshot-1", "bull case passed")
+    context = RiskContext(True, True, True, False, -1600, 0, 0)
+    result = assess_order(decision, GOOD_ORDER, context, LIMITS)
+    assert result.approved is False
+    assert any("remaining daily loss budget" in reason for reason in result.reasons)
+
+
+def test_non_finite_market_or_order_values_fail_closed():
+    from math import nan
+    decision = JudgeDecision(Verdict.BUY_CALL, "snapshot-1", "bull case passed")
+    context = RiskContext(True, True, True, False, nan, 0, 0)
+    result = assess_order(decision, GOOD_ORDER, context, LIMITS)
+    assert result.approved is False
+    assert any("P&L state is invalid" in reason for reason in result.reasons)

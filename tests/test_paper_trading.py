@@ -205,3 +205,49 @@ def test_paper_engine_never_reuses_same_snapshot_after_entry_and_exit(tmp_path):
     result = engine.process_snapshot(snapshot, decision, now=later + timedelta(seconds=10))[0]
     assert result.action == "duplicate"
     assert engine.status()["entries_today"] == 1
+
+
+def test_open_paper_position_is_not_closed_with_quotes_when_exchange_is_closed(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+    assert engine.process_snapshot(snapshot, decision, now=NOW)[0].action == "opened"
+    calls_before = options.chain_calls
+
+    options.status = "NORMAL_CLOSE"
+    later = NOW + timedelta(seconds=6)
+    outcome = engine.process_snapshot(
+        make_snapshot("closed-session-snapshot", later),
+        JudgeDecision(Verdict.WAIT, "closed-session-snapshot", "Wait"),
+        now=later,
+    )[0]
+
+    assert outcome.action == "holding"
+    assert options.chain_calls == calls_before
+    assert engine.status()["open_position_count"] == 1
+
+
+def test_contract_that_fails_displayed_depth_filter_is_rejected(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    options.chain = OptionChainSnapshot(
+        expiry=EXPIRY,
+        underlying_spot_price=24000,
+        quotes={
+            "NSE_FO|CALL": make_quote("NSE_FO|CALL", 0.65, NOW, 100.0, 100.05).__class__(
+                **{**make_quote("NSE_FO|CALL", 0.65, NOW).__dict__, "bid_quantity": 1, "ask_quantity": 1}
+            ),
+            "NSE_FO|PUT": make_quote("NSE_FO|PUT", -0.65, NOW),
+        },
+        observed_at=NOW,
+    )
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+
+    result = engine.process_snapshot(snapshot, decision, now=NOW)[0]
+    assert result.action == "rejected"
+    assert "depth" in result.reason.lower()
+    assert engine.status()["open_position_count"] == 0

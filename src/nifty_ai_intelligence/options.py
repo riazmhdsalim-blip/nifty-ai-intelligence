@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import isfinite
 from urllib.parse import quote
+from typing import Any
 
-import requests
 
 
 class OptionsDataError(RuntimeError):
@@ -83,17 +83,21 @@ class UpstoxOptionsClient:
         access_token: str,
         *,
         base_url: str = "https://api.upstox.com",
-        session: requests.Session | None = None,
+        session: Any | None = None,
         timeout: int = 12,
     ):
         if not access_token or not access_token.strip():
             raise ValueError("UPSTOX_ACCESS_TOKEN is required")
         self._token = access_token.strip()
         self._base_url = base_url.rstrip("/")
-        self._session = session or requests.Session()
+        if session is None:
+            import requests  # Used only by the separate Upstox client, not Dhan Cloud.
+            session = requests.Session()
+        self._session = session
         self._timeout = timeout
 
     def _get(self, path: str, params: dict | None = None) -> dict:
+        import requests  # Lazy import keeps the Dhan-only runtime free of this dependency.
         response = self._session.get(
             f"{self._base_url}{path}",
             params=params,

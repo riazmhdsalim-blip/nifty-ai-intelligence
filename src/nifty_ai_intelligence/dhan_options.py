@@ -6,7 +6,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from typing import Any
 
-import requests
+from .dhan_http import DhanHTTPError, DhanHTTPSession
 
 from .dhan_instruments import DhanInstrument, load_dhan_master, resolve_nifty_option_contracts
 from .options import OptionChainSnapshot, OptionContract, OptionQuote, OptionsDataError
@@ -60,12 +60,12 @@ def select_nifty_expiry(
 class DhanOptionsClient:
     """Implements the existing paper engine's read-only option-data interface."""
 
-    def __init__(self, client_id: str, access_token: str, *, session: requests.Session | None = None, timeout: int = 12):
+    def __init__(self, client_id: str, access_token: str, *, session: Any | None = None, timeout: int = 12):
         if not client_id.strip() or not access_token.strip():
             raise ValueError("DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN are required")
         self.client_id = client_id.strip()
         self._token = access_token.strip()
-        self._session = session or requests.Session()
+        self._session = session or DhanHTTPSession()
         self._timeout = timeout
         self._last_chain_request = 0.0
         self._master_cache: list[dict[str, str]] | None = None
@@ -82,7 +82,7 @@ class DhanOptionsClient:
         try:
             response.raise_for_status()
             result = response.json()
-        except (requests.RequestException, ValueError) as exc:
+        except (DhanHTTPError, ValueError) as exc:
             raise OptionsDataError(f"Dhan market-data request failed ({type(exc).__name__})") from exc
         if not isinstance(result, dict) or result.get("status") not in {"success", "SUCCESS"}:
             raise OptionsDataError("Dhan returned an unsuccessful market-data response")

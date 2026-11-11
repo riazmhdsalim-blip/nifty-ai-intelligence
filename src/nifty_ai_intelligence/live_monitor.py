@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .event_store import SQLiteEventStore
+from .decision_pipeline import decision_to_payload, evaluate_snapshot, report_to_payload
 from .instruments import resolve_nifty50_instruments
 from .live_snapshot import LiveFeedSnapshotBuilder
 from .models import MarketSnapshot
@@ -82,6 +83,16 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
             continue
 
         store.append("market_snapshot", session_id, _snapshot_payload(snapshot))
+        analysis = evaluate_snapshot(snapshot)
+        store.append("bull_agent_report", session_id, report_to_payload(analysis.bull_report))
+        store.append("bear_agent_report", session_id, report_to_payload(analysis.bear_report))
+        store.append("judge_decision", session_id, decision_to_payload(analysis.judge_decision))
+        print(
+            f"{datetime.now().astimezone().isoformat()} | JUDGE | "
+            f"{analysis.judge_decision.verdict.value} | "
+            f"rule_strength={analysis.judge_decision.confidence} | "
+            f"reason={analysis.judge_decision.reason}"
+        )
         print(
             f"{datetime.now().astimezone().isoformat()} | SNAPSHOT_READY | "
             f"id={snapshot.snapshot_id} | NIFTY={snapshot.index_quote.last_price:.2f} | "

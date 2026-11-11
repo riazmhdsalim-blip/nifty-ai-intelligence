@@ -21,6 +21,8 @@ from .validation import validate_snapshot
 from .websocket_feed import UpstoxV3WebSocket, stream_with_reconnect
 
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
+FEED_JOURNAL_INTERVAL_SECONDS = 60
+JUDGE_EVALUATION_INTERVAL_SECONDS = 30
 
 
 def _snapshot_payload(snapshot: MarketSnapshot) -> dict:
@@ -88,6 +90,8 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
         UpstoxOptionsClient(token) if paper_settings.enabled else None,
         settings=paper_settings,
     )
+    last_feed_journal_at: datetime | None = None
+    last_judge_evaluation_at: datetime | None = None
     session_id = str(uuid4())
     store.append(
         "monitor_started",
@@ -107,17 +111,29 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
     try:
         async for event in stream_with_reconnect(client, instruments.all_quote_keys):
             builder.ingest(event)
-            store.append(
-                "market_feed_message",
-                session_id,
-                {
-                    "message_type": event.message_type,
-                    "provider_timestamp_ms": event.provider_timestamp_ms,
-                    "instrument_updates": len(event.feeds),
-                    "received_at": event.received_at.isoformat(),
-                },
-            )
-            snapshot = builder.build()
+            if (
+                last_feed_journal_at is None
+                or (event.received_at - last_feed_journal_at).total_seconds() >= FEED_JOURNAL_INTERVAL_SECONDS
+            ):
+                store.append(
+                    "market_feed_message",
+                    session_id,
+                    {
+                        "message_type": event.message_type,
+                        "provider_timestamp_ms": event.provider_timestamp_ms,
+                        "instrument_updates": len(event.feeds),
+                        "received_at": event.received_at.isoformat(),
+                    },
+                )
+                last_feed_journal_at = event.received_at
+
+            if (
+                last_judge_evaluation_at is not None
+                and (event.received_at - last_judge_evaluation_at).total_seconds() < JUDGE_EVALUATION_INTERVAL_SECONDS
+            ):
+                continue
+            last_judge_evaluation_at = event.received_at
+            snapshot = builder.build(now=event.received_at)
             errors = validate_snapshot(snapshot)
             if errors:
                 print(

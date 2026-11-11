@@ -101,7 +101,27 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
     })
     feed = DhanV2WebSocket(dhan_client_id, token, mode=os.getenv("DHAN_FEED_MODE", "full"))
     index_quote_client = DhanIndexQuoteClient(dhan_client_id, token)
-    last_index_quote_attempt_at: datetime | None = None
+    # Probe the authenticated index-quote REST endpoint before waiting for
+    # WebSocket ticks. This is important for post-market smoke tests, when the
+    # equity feed may be quiet. Its receipt-time quote stamps are diagnostic
+    # only; the full 52-instrument freshness gate still controls snapshots.
+    last_index_quote_attempt_at: datetime | None = datetime.now(timezone.utc)
+    try:
+        startup_index_quotes = await asyncio.to_thread(
+            index_quote_client.get_index_quotes, instruments
+        )
+        builder.ingest_quotes(startup_index_quotes)
+        print(
+            f"{datetime.now(INDIA_TZ).isoformat()} | "
+            f"DHAN_INDEX_QUOTES_STARTUP_OK | instruments={len(startup_index_quotes)}"
+        )
+    except Exception as exc:
+        # Keep running for independent WebSocket connection diagnostics. Missing
+        # index quotes keep every market snapshot incomplete and fail closed.
+        print(
+            f"{datetime.now(INDIA_TZ).isoformat()} | "
+            f"DHAN_INDEX_QUOTES_STARTUP_FAILED | {type(exc).__name__}"
+        )
     last_judge_at: datetime | None = None
     last_candle_timestamp: datetime | None = None
     last_candle_check_boundary: datetime | None = None

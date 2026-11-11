@@ -1,0 +1,124 @@
+"""Build immutable quote snapshots from the live Upstox V3 feed cache."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Mapping
+from uuid import uuid4
+
+from .instruments import InstrumentSet
+from .models import InstrumentQuote, MarketSnapshot
+from .websocket_feed import FeedEvent
+
+
+class FeedSnapshotError(RuntimeError):
+    """Raised when a live-feed update cannot be interpreted safely."""
+
+
+def _as_number(value: Any, field: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise FeedSnapshotError(f"invalid {field}") from exc
+    if number <= 0:
+        raise FeedSnapshotError(f"{field} must be positive")
+    return number
+
+
+def _feed_ltpc(feed: Mapping[str, Any]) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+    """Return LTPC data and its containing market payload for supported feed modes."""
+    if isinstance(feed.get("ltpc"), dict):
+        return feed["ltpc"], feed
+    full = feed.get("fullFeed")
+    if isinstance(full, dict):
+        for name in ("indexFF", "marketFF"):
+            section = full.get(name)
+            if isinstance(section, dict) and isinstance(section.get("ltpc"), dict):
+                return section["ltpc"], section
+    first_level = feed.get("firstLevelWithGreeks")
+    if isinstance(first_level, dict) and isinstance(first_level.get("ltpc"), dict):
+        return first_level["ltpc"], first_level
+    raise FeedSnapshotError("feed update does not contain a supported LTPC structure")
+
+
+def _to_quote(key: str, feed: Mapping[str, Any]) -> InstrumentQuote:
+    ltpc, detail = _feed_ltpc(feed)
+    last_price = _as_number(ltpc.get("ltp"), "last traded price")
+    previous_close = _as_number(ltpc.get("cp"), "previous close")
+    raw_timestamp = ltpc.get("ltt")
+    try:
+        timestamp_ms = int(raw_timestamp)
+        if timestamp_ms <= 0:
+            raise ValueError("timestamp must be positive milliseconds")
+        observed_at = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError) as exc:
+        raise FeedSnapshotError("feed update has no valid exchange last-trade timestamp") from exc
+
+    raw_volume = detail.get("vtt")
+    if raw_volume is None:
+        raw_volume = detail.get("volume")
+    volume = int(raw_volume) if raw_volume is not None else None
+    if volume is not None and volume < 0:
+        raise FeedSnapshotError("feed volume cannot be negative")
+    return InstrumentQuote(key, last_price, previous_close, volume, observed_at)
+
+
+class LiveFeedSnapshotBuilder:
+    """Accumulate provider-timestamped updates; never invent missing quote timestamps."""
+
+    def __init__(self, instruments: InstrumentSet):
+        if len(instruments.constituent_keys) != 50 or len(set(instruments.constituent_keys)) != 50:
+            raise ValueError("InstrumentSet must contain exactly 50 unique constituent keys")
+        self.instruments = instruments
+        self._quotes: dict[str, InstrumentQuote] = {}
+        self._errors: dict[str, str] = {}
+
+    def ingest(self, event: FeedEvent) -> None:
+        for key, raw_feed in event.feeds.items():
+            if key not in self.instruments.all_quote_keys:
+                continue
+            if not isinstance(raw_feed, dict):
+                self._errors[key] = "feed payload is not an object"
+                continue
+            try:
+                self._quotes[key] = _to_quote(key, raw_feed)
+                self._errors.pop(key, None)
+            except FeedSnapshotError as exc:
+                self._errors[key] = str(exc)
+
+    def build(self, *, now: datetime | None = None, max_age_seconds: int = 10) -> MarketSnapshot:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or current.utcoffset() is None:
+            raise ValueError("snapshot time must be timezone-aware")
+        if max_age_seconds <= 0:
+            raise ValueError("max_age_seconds must be positive")
+
+        notes: list[str] = []
+        ordered_keys = self.instruments.all_quote_keys
+        for key in ordered_keys:
+            quote = self._quotes.get(key)
+            if quote is None:
+                notes.append(f"Missing live feed quote: {key}")
+            elif (current - quote.observed_at).total_seconds() > max_age_seconds:
+                notes.append(f"Stale live feed quote: {key}")
+            elif (current - quote.observed_at).total_seconds() < -2:
+                notes.append(f"Future-dated live feed quote: {key}")
+            if key in self._errors:
+                notes.append(f"{key}: {self._errors[key]}")
+
+        def get_or_placeholder(key: str) -> InstrumentQuote:
+            quote = self._quotes.get(key)
+            return quote if quote is not None else InstrumentQuote(key, 0.01, None, None, current)
+
+        index_quote = get_or_placeholder(self.instruments.index_key)
+        vix_quote = get_or_placeholder(self.instruments.vix_key)
+        constituents = tuple(get_or_placeholder(key) for key in self.instruments.constituent_keys)
+        return MarketSnapshot(
+            snapshot_id=str(uuid4()),
+            created_at=current,
+            market="NIFTY 50",
+            index_quote=index_quote,
+            constituent_quotes=constituents,
+            india_vix=vix_quote.last_price if self.instruments.vix_key in self._quotes else None,
+            required_data_complete=not notes and len(constituents) == 50,
+            data_quality_notes=tuple(notes),
+        )

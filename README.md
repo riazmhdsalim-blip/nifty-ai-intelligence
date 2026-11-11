@@ -98,7 +98,7 @@ Paper mode is enabled by default in the prepared cloud configuration. It is a si
 
 - BUY CALL/BUY PUT is mapped to an option of the matching type and expiry. Candidate contracts must have absolute delta 0.55–0.75, sufficient displayed bid/ask depth, minimum volume/OI, and spread no wider than 3%.
 - The contract is sized in whole lots. The default is one lot, with a maximum simulated order value of ₹15,000 and maximum daily loss budget of ₹15,000.
-- Entry is simulated at the displayed ask plus 10 bps slippage; exit is simulated at the displayed bid minus 10 bps slippage. Prices are rounded to the contract tick size.
+- Entry is simulated at the displayed ask plus 10 bps slippage; exit is simulated at the displayed bid minus 10 bps slippage. Prices are rounded to the contract tick size after converting Upstox's F&O tick-size value from paise to rupees (raw `5` becomes ₹0.05).
 - Initial paper stop is 20% below entry and target is 35% above entry. The engine also exits after 90 minutes or at 15:20 IST where a fresh market bid is available.
 - One open position is permitted at a time and at most three entries per day, with a 15-minute re-entry cooldown. All settings are configurable through `PAPER_*` environment variables.
 - Option quotes are REST snapshots stamped at receipt time because the option-chain response does not provide a per-contract exchange timestamp. Entries and exits require NSE `NORMAL_OPEN` and two-sided quotes; no fill is fabricated while the market is closed.

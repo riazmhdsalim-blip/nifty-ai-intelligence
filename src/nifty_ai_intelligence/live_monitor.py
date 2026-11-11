@@ -4,16 +4,21 @@ from __future__ import annotations
 import asyncio
 import os
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from uuid import uuid4
 
 from .event_store import SQLiteEventStore
+from .agents import AgentConfig
+from .fifteen_minute_collector import fifteen_minute_analysis_from_payload
 from .decision_pipeline import decision_to_payload, evaluate_snapshot, report_to_payload
 from .instruments import resolve_nifty50_instruments
 from .live_snapshot import LiveFeedSnapshotBuilder
 from .models import MarketSnapshot
 from .validation import validate_snapshot
 from .websocket_feed import UpstoxV3WebSocket, stream_with_reconnect
+
+INDIA_TZ = ZoneInfo("Asia/Kolkata")
 
 
 def _snapshot_payload(snapshot: MarketSnapshot) -> dict:
@@ -83,7 +88,21 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
             continue
 
         store.append("market_snapshot", session_id, _snapshot_payload(snapshot))
-        analysis = evaluate_snapshot(snapshot)
+        local_date = datetime.now(INDIA_TZ).date().isoformat()
+        candle_events = store.read(f"15m-{local_date}")
+        aligned_15m = None
+        for candle_event in reversed(candle_events):
+            if candle_event.event_type == "fifteen_minute_analysis":
+                try:
+                    aligned_15m = fifteen_minute_analysis_from_payload(candle_event.payload)
+                except (KeyError, TypeError, ValueError):
+                    aligned_15m = None
+                break
+        analysis = evaluate_snapshot(
+            snapshot,
+            config=AgentConfig(require_15m_confirmation=True),
+            fifteen_minute_analysis=aligned_15m,
+        )
         store.append("bull_agent_report", session_id, report_to_payload(analysis.bull_report))
         store.append("bear_agent_report", session_id, report_to_payload(analysis.bear_report))
         store.append("judge_decision", session_id, decision_to_payload(analysis.judge_decision))

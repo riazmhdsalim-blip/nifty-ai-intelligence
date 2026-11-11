@@ -70,13 +70,9 @@ def decode_packet(packet: bytes, *, key_by_exchange_id: Mapping[tuple[int, str],
             "key": key, "ltp": ltp, "ltt": ltt, "volume": volume,
             "kind": "full" if code == 8 else "quote",
         }
-    if code == 1:  # Index packet, same LTP/LTT core as ticker
-        if len(packet) < 16:
-            raise DhanFeedError("Truncated Dhan index packet")
-        ltp = struct.unpack_from("<f", packet, 8)[0]
-        ltt = struct.unpack_from("<I", packet, 12)[0]
-        previous_close = struct.unpack_from("<f", packet, 16)[0] if len(packet) >= 20 else None
-        return {"key": key, "ltp": ltp, "ltt": ltt, "previous_close": previous_close, "kind": "index"}
+    if code == 1:  # Index packet: payload layout is not specified in Dhan v2 docs.
+        # Keep it opaque. Do not guess LTP/LTT/previous-close offsets from legacy formats.
+        return {"key": key, "kind": "index_raw"}
     return None
 
 
@@ -123,7 +119,7 @@ class DhanV2WebSocket:
                     size = struct.unpack_from("<H", raw, pos + 1)[0]
                     if size < 8 or pos + size > len(raw):
                         # Some feed packet headers carry payload length rather than total length.
-                        size = {1: 20, 2: 16, 6: 16, 4: 50, 8: 162}.get(raw[pos], 0)
+                        size = {2: 16, 6: 16, 4: 50, 8: 162}.get(raw[pos], 0)
                     if not size or pos + size > len(raw):
                         raise DhanFeedError("Cannot determine Dhan packet boundary")
                     decoded = decode_packet(raw[pos:pos + size], key_by_exchange_id=by_id)
@@ -142,7 +138,7 @@ class DhanV2WebSocket:
                     feeds[key] = {
                         "ltpc": {
                             "ltp": item["ltp"],
-                            "cp": item.get("previous_close") or 0.01,
+                            "cp": item["previous_close"],
                             "ltt": int(observed.timestamp() * 1000),
                         },
                         "volume": item.get("volume", 0),

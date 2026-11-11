@@ -8,6 +8,7 @@ from nifty_ai_intelligence.fifteen_minute_collector import (
     AlignedCandleCollectionError,
     collect_latest_aligned_15m,
     fifteen_minute_payload,
+    fifteen_minute_analysis_from_payload,
 )
 from nifty_ai_intelligence.instruments import InstrumentSet
 
@@ -103,3 +104,24 @@ def test_expected_timestamp_must_be_available_for_every_instrument():
 def test_worker_limit_is_bounded(workers):
     with pytest.raises(ValueError, match="max_workers"):
         collect_latest_aligned_15m(lambda: FakeClient({}), instruments(), now=NOW, max_workers=workers)
+
+
+def test_fifteen_minute_journal_payload_round_trips():
+    inst = instruments()
+    candles = {key: (make_candle(),) for key in (inst.index_key, *inst.constituent_keys)}
+    result = collect_latest_aligned_15m(lambda: FakeClient(candles), inst, now=NOW)
+    payload = fifteen_minute_payload(result)
+    restored = fifteen_minute_analysis_from_payload(payload)
+    assert restored.timestamp == result.analysis.timestamp
+    assert restored.index_change_pct == result.analysis.index_change_pct
+    assert restored.advancing == result.analysis.advancing
+    assert restored.strongest[0].symbol == result.analysis.strongest[0].symbol
+
+
+def test_invalid_breadth_in_journal_payload_is_rejected():
+    inst = instruments()
+    candles = {key: (make_candle(),) for key in (inst.index_key, *inst.constituent_keys)}
+    payload = fifteen_minute_payload(collect_latest_aligned_15m(lambda: FakeClient(candles), inst, now=NOW))
+    payload["advancing"] = 49
+    with pytest.raises(ValueError, match="total 50"):
+        fifteen_minute_analysis_from_payload(payload)

@@ -44,10 +44,11 @@ Official NIFTY 50 constituent list + Upstox instrument master
 - Upstox read-only Full Market Quotes V3 client.
 - NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
 - One-shot snapshot collection command.
+- Upstox V3 WebSocket authorization, Protobuf decoding, and bounded reconnect loop (stream smoke test only; not yet integrated into snapshots).
 - Unit tests and GitHub Actions test workflow.
 
 ## Not yet implemented
-- Live WebSocket stream and Protobuf decoder.
+- Integration of WebSocket ticks into the shared snapshot builder and session state.
 - Historical 1-minute, 5-minute and 15-minute candle ingestion.
 - Index-weight contribution calculations.
 - Bull and Bear LLM agents.
@@ -80,4 +81,4 @@ The command writes a local `snapshot_check.json` and exits with a non-zero statu
 - Upstox's official instrument master for instrument keys.
 - NSE Indices' published NIFTY 50 constituent CSV for current index membership.
 
-The first live run still needs a valid Upstox access token in the user's local environment. The collector has not yet been authenticated or tested against a live market session.
+The first live run still needs a valid Upstox access token in the user's local environment. The collector and WebSocket have not yet been authenticated or tested against a live market session. Automated tests do not prove live broker connectivity.

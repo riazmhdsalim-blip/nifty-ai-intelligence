@@ -145,7 +145,8 @@ class DhanV2WebSocket:
                             "cp": item.get("previous_close") or 0.01,
                             "ltt": int(observed.timestamp() * 1000),
                         },
-                        "volume": item.get("volume", 0),\n                        "fullFeed": {"marketFF": {"volume": item.get("volume", 0)}},
+                        "volume": item.get("volume", 0),
+                        "fullFeed": {"marketFF": {"volume": item.get("volume", 0)}},
                     }
                 if feeds:
                     yield DhanFeedEvent(now, int(now.timestamp() * 1000), "live_feed", feeds, {})

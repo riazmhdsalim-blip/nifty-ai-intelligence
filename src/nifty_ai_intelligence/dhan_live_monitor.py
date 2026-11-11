@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from .agents import AgentConfig
 from .dhan_candles import DhanCandleDataClient
 from .dhan_instruments import resolve_nifty50_instruments
+from .dhan_market_quotes import DhanIndexQuoteClient
 from .dhan_options import DhanOptionsClient
 from .dhan_websocket import DhanV2WebSocket, stream_with_reconnect
 from .decision_pipeline import decision_to_payload, evaluate_snapshot, report_to_payload
@@ -27,6 +28,25 @@ from .validation import validate_snapshot
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
 JUDGE_INTERVAL_SECONDS = 30
 CANDLE_RETRY_SECONDS = 60
+INDEX_QUOTE_REFRESH_SECONDS = 1.2
+
+
+def should_refresh_index_quotes(
+    now: datetime,
+    last_attempt_at: datetime | None,
+    *,
+    refresh_seconds: float = INDEX_QUOTE_REFRESH_SECONDS,
+) -> bool:
+    """Throttle Dhan REST index snapshots to its documented one-request/second limit."""
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("index quote timestamps must be timezone-aware")
+    if refresh_seconds < 1.0:
+        raise ValueError("index quote refresh interval must be at least one second")
+    if last_attempt_at is None:
+        return True
+    if last_attempt_at.tzinfo is None or last_attempt_at.utcoffset() is None:
+        raise ValueError("last_attempt_at must be timezone-aware")
+    return (now - last_attempt_at).total_seconds() >= refresh_seconds
 
 
 def should_refresh_15m(
@@ -80,6 +100,8 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
         "broker_order_submission": False,
     })
     feed = DhanV2WebSocket(dhan_client_id, token, mode=os.getenv("DHAN_FEED_MODE", "full"))
+    index_quote_client = DhanIndexQuoteClient(dhan_client_id, token)
+    last_index_quote_attempt_at: datetime | None = None
     last_judge_at: datetime | None = None
     last_candle_timestamp: datetime | None = None
     last_candle_check_boundary: datetime | None = None
@@ -90,11 +112,33 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
     try:
         async for event in stream_with_reconnect(feed, instruments):
             builder.ingest(event)
-            if last_judge_at and (event.received_at - last_judge_at).total_seconds() < JUDGE_INTERVAL_SECONDS:
+            if should_refresh_index_quotes(
+                datetime.now(timezone.utc), last_index_quote_attempt_at
+            ):
+                last_index_quote_attempt_at = datetime.now(timezone.utc)
+                try:
+                    index_quotes = await asyncio.to_thread(
+                        index_quote_client.get_index_quotes, instruments
+                    )
+                    builder.ingest_quotes(index_quotes)
+                    print(
+                        f"{datetime.now(INDIA_TZ).isoformat()} | "
+                        f"DHAN_INDEX_QUOTES_READY | instruments={len(index_quotes)}"
+                    )
+                except Exception as exc:
+                    # NIFTY and India VIX remain missing/stale; snapshot validation fails closed.
+                    print(
+                        f"{datetime.now(INDIA_TZ).isoformat()} | "
+                        f"DHAN_INDEX_QUOTES_NOT_READY | {type(exc).__name__}"
+                    )
+            snapshot_now = datetime.now(timezone.utc)
+            if last_judge_at and (
+                snapshot_now - last_judge_at
+            ).total_seconds() < JUDGE_INTERVAL_SECONDS:
                 continue
-            last_judge_at = event.received_at
-            snapshot = builder.build(now=event.received_at)
-            errors = validate_snapshot(snapshot, now=event.received_at)
+            last_judge_at = snapshot_now
+            snapshot = builder.build(now=snapshot_now)
+            errors = validate_snapshot(snapshot, now=snapshot_now)
             if errors:
                 print(f"{datetime.now(INDIA_TZ).isoformat()} | DHAN_DATA_NOT_READY | issues={len(errors)}")
                 continue

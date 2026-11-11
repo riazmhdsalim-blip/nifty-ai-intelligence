@@ -45,11 +45,32 @@ def decode_packet(packet: bytes, *, key_by_exchange_id: Mapping[tuple[int, str],
     declared_length = struct.unpack_from("<H", packet, 1)[0]
     segment_code = packet[3]
     security_id = str(struct.unpack_from("<I", packet, 4)[0])
+    if declared_length and declared_length != len(packet):
+        raise DhanFeedError("Dhan packet length does not match its header")
+
+    # Dhan v2 server-disconnection packet: 8-byte common header + uint16 reason.
+    # Decode this before instrument lookup because the server packet is not
+    # associated with one of the subscribed equity Security IDs.
+    if code == 50:
+        if len(packet) < 10:
+            raise DhanFeedError("Truncated Dhan server-disconnection packet")
+        reason_code = struct.unpack_from("<H", packet, 8)[0]
+        reasons = {
+            805: "maximum active WebSocket connections exceeded",
+            806: "Data APIs subscription/access required",
+            807: "access token expired",
+            808: "invalid client ID",
+            809: "authentication failed",
+        }
+        return {
+            "kind": "disconnect",
+            "reason_code": reason_code,
+            "reason": reasons.get(reason_code, "unknown Dhan disconnect reason"),
+        }
+
     key = key_by_exchange_id.get((segment_code, security_id))
     if key is None:
         return None
-    if declared_length and declared_length != len(packet):
-        raise DhanFeedError("Dhan packet length does not match its header")
 
     if code == 2:  # Ticker: LTP, last traded epoch seconds
         if len(packet) < 16:
@@ -120,6 +141,10 @@ class DhanV2WebSocket:
                 "Dhan WebSocket connected; subscribed to %s NSE equity instruments in %s mode",
                 len(all_items), self.mode,
             )
+            print(
+                f"{datetime.now(timezone.utc).isoformat()} | "
+                f"DHAN_WEBSOCKET_CONNECTED | subscribed={len(all_items)} | mode={self.mode}"
+            )
             cache: dict[str, dict] = {}
             async for raw in ws:
                 if not isinstance(raw, bytes):
@@ -133,11 +158,15 @@ class DhanV2WebSocket:
                     size = struct.unpack_from("<H", raw, pos + 1)[0]
                     if size < 8 or pos + size > len(raw):
                         # Some feed packet headers carry payload length rather than total length.
-                        size = {2: 16, 6: 16, 4: 50, 8: 162}.get(raw[pos], 0)
+                        size = {2: 16, 6: 16, 4: 50, 8: 162, 50: 10}.get(raw[pos], 0)
                     if not size or pos + size > len(raw):
                         raise DhanFeedError("Cannot determine Dhan packet boundary")
                     decoded = decode_packet(raw[pos:pos + size], key_by_exchange_id=by_id)
                     if decoded:
+                        if decoded.get("kind") == "disconnect":
+                            raise DhanFeedError(
+                                f"Dhan server disconnect {decoded['reason_code']}: {decoded['reason']}"
+                            )
                         key = decoded.pop("key")
                         state = cache.setdefault(key, {})
                         state.update(decoded)
@@ -176,7 +205,23 @@ async def stream_with_reconnect(client: DhanV2WebSocket, instruments: DhanInstru
             if time.monotonic() - connected_at > 60:
                 attempt = 0
             attempt += 1
-            LOGGER.warning("Dhan market feed disconnected (%s/%s): %s", attempt, max_retries, type(exc).__name__)
+            received_close = getattr(exc, "rcvd", None)
+            close_code = getattr(received_close, "code", None) or getattr(exc, "code", None)
+            close_reason = getattr(received_close, "reason", None) or getattr(exc, "reason", None)
+            if isinstance(exc, DhanFeedError):
+                close_detail = str(exc)
+            elif close_code is not None:
+                close_detail = f"WebSocket close_code={close_code} reason={close_reason or 'not supplied'}"
+            else:
+                close_detail = f"{type(exc).__name__}: {exc}"
+            LOGGER.warning(
+                "Dhan market feed disconnected (%s/%s): %s",
+                attempt, max_retries, close_detail,
+            )
+            print(
+                f"{datetime.now(timezone.utc).isoformat()} | "
+                f"DHAN_WEBSOCKET_DISCONNECTED | attempt={attempt}/{max_retries} | {close_detail}"
+            )
             if attempt > max_retries:
                 raise DhanFeedError("Maximum Dhan reconnect attempts exceeded") from exc
             await asyncio.sleep(min(30, 2 ** (attempt - 1)) * random.uniform(0.8, 1.2))

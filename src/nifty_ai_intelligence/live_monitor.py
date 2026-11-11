@@ -15,6 +15,8 @@ from .decision_pipeline import decision_to_payload, evaluate_snapshot, report_to
 from .instruments import resolve_nifty50_instruments
 from .live_snapshot import LiveFeedSnapshotBuilder
 from .models import MarketSnapshot
+from .options import UpstoxOptionsClient
+from .paper_trading import PaperSettings, PaperTradingEngine
 from .validation import validate_snapshot
 from .websocket_feed import UpstoxV3WebSocket, stream_with_reconnect
 
@@ -54,6 +56,12 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
     builder = LiveFeedSnapshotBuilder(instruments)
     journal_path = database_path or os.getenv("NIFTY_EVENT_DB", ".data/agent_events.sqlite3")
     store = SQLiteEventStore(Path(journal_path))
+    paper_settings = PaperSettings.from_environment()
+    paper_engine = PaperTradingEngine(
+        store,
+        UpstoxOptionsClient(token) if paper_settings.enabled else None,
+        settings=paper_settings,
+    )
     session_id = str(uuid4())
     store.append(
         "monitor_started",
@@ -65,7 +73,7 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
         token,
         mode=os.getenv("UPSTOX_FEED_MODE", "full"),
     )
-    print("Read-only NIFTY 50 live monitor started. No orders can be placed by this process.")
+    print("NIFTY 50 live monitor started. Broker order submission is disabled; paper trading uses simulated fills only.")
     async for event in stream_with_reconnect(client, instruments.all_quote_keys):
         builder.ingest(event)
         store.append(
@@ -106,6 +114,20 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
         store.append("bull_agent_report", session_id, report_to_payload(analysis.bull_report))
         store.append("bear_agent_report", session_id, report_to_payload(analysis.bear_report))
         store.append("judge_decision", session_id, decision_to_payload(analysis.judge_decision))
+        paper_outcomes = await asyncio.to_thread(
+            paper_engine.process_snapshot,
+            snapshot,
+            analysis.judge_decision,
+            now=datetime.now(timezone.utc),
+        )
+        for outcome in paper_outcomes:
+            if outcome.action in {"opened", "closed", "rejected", "error", "monitor_error"}:
+                print(
+                    f"{datetime.now(INDIA_TZ).isoformat()} | PAPER | "
+                    f"{outcome.action.upper()} | {outcome.reason} | "
+                    f"position={outcome.position_id or '-'} | "
+                    f"pnl={outcome.pnl if outcome.pnl is not None else '-'}"
+                )
         print(
             f"{datetime.now().astimezone().isoformat()} | JUDGE | "
             f"{analysis.judge_decision.verdict.value} | "

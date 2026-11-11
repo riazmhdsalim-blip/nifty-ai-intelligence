@@ -61,7 +61,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Verify official Dhan API capabilities and published Data API subscription fee.
 - [x] Verify public Dhan Cloud runtime facts: Python 3.11, multi-file/ZIP + requirements uploads, automatic token/client-ID variables, scheduled runs and dashboard logs.
 - [x] Review public Dhan Cloud lifecycle information: market-session scheduled Python runs, 09:20–15:30 example window, persistent-feed capability, live logs and run history. This is not a universal runtime SLA.
-- [ ] Confirm account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's workspace or with Dhan support.
+- [ ] Confirm account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, exact runtime variables and current Cloud compute pricing in the user's workspace or with Dhan support. The current UI shows 100 free credits and 0 used, but no hourly estimator was found.
 - [ ] Verify an authoritative NSE market-status/holiday source; Dhan options adapter currently returns UNKNOWN and correctly blocks entries.
 - [x] Add a fail-closed REST OHLC snapshot adapter for NIFTY and India VIX and keep undocumented WebSocket Index Packet code 1 out of the subscription set; fixture tests cover parsing, missing fields and quote-age integration. Live IDX_I endpoint behaviour is still pending account validation.
 - [x] Implement and test Dhan instrument master resolver (fixture-based; live master validation still pending).

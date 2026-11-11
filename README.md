@@ -43,7 +43,7 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 - Validation of calibrated thresholds across multiple independent walk-forward windows and market regimes; official index-weighted constituent contribution calculations.
 - LLM-powered Bull and Bear reasoning and an LLM-supported evidence-grounded Judge. The current agent layer is intentionally deterministic and provider-neutral; no LLM API has been selected or connected.
 - Option-chain/contract selection, liquidity and volatility suitability.
-- Historical backtesting and paper-trading simulation.
+- Paper-trading simulator with broker-style order/position lifecycle, restart recovery, and operational risk controls.
 - Broker execution, persistent order/position state, reconciliation, stop/target management, and restart recovery for trades.
 - Dashboard and end-to-end live market-session verification.
 

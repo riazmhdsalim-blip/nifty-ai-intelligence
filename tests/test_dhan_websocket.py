@@ -33,8 +33,8 @@ def test_decode_quote_packet():
 
 
 def test_decode_full_packet_uses_documented_ltt_and_volume_offsets():
-    # Dhan v2 FULL packet: 8-byte header + 55-byte quote/OI section + 100-byte depth.
-    header = struct.pack("<BHBI", 8, 163, 1, 12345)
+    # Dhan v2 FULL packet: 8-byte header + 54-byte quote/OI section + 100-byte depth.
+    header = struct.pack("<BHBI", 8, 162, 1, 12345)
     core = struct.pack(
         "<fHi f i i i i i i f f f f".replace(" ", ""),
         22510.25, 40, 1730000000, 22500.0, 125000, 3000, 4000,
@@ -42,7 +42,7 @@ def test_decode_full_packet_uses_documented_ltt_and_volume_offsets():
     )
     depth = bytes(100)
     packet = header + core + depth
-    assert len(packet) == 163
+    assert len(packet) == 162
     decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
     assert decoded["ltp"] == pytest.approx(22510.25)
     assert decoded["ltt"] == 1730000000

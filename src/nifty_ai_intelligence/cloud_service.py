@@ -342,7 +342,7 @@ async def readiness(request: Request) -> dict[str, Any]:
 
 @app.post("/admin/backtest", status_code=202)
 async def start_historical_backtest(request: Request) -> dict[str, str]:
-    configured_secret = os.getenv("UPSTOX_WEBHOOK_SECRET", "").strip()
+    configured_secret = os.getenv("NIFTY_ADMIN_SECRET", "").strip()
     supplied_secret = request.headers.get("x-admin-secret", "")
     if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
         raise HTTPException(status_code=404, detail="Not found")
@@ -368,7 +368,7 @@ async def start_historical_backtest(request: Request) -> dict[str, str]:
 
 @app.get("/admin/backtest/status")
 async def historical_backtest_status(request: Request) -> dict[str, Any]:
-    configured_secret = os.getenv("UPSTOX_WEBHOOK_SECRET", "").strip()
+    configured_secret = os.getenv("NIFTY_ADMIN_SECRET", "").strip()
     supplied_secret = request.headers.get("x-admin-secret", "")
     if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
         raise HTTPException(status_code=404, detail="Not found")

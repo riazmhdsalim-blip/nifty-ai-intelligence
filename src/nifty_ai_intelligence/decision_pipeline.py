@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .agents import AgentConfig, run_bear_agent, run_bull_agent
+from .constituent_analysis import FifteenMinuteAnalysis
 from .judge import judge_reports
 from .models import AgentReport, JudgeDecision, MarketSnapshot
 
@@ -26,10 +27,11 @@ def evaluate_snapshot(
     now: datetime | None = None,
     config: AgentConfig = AgentConfig(),
     minimum_confidence: int = 65,
+    fifteen_minute_analysis: FifteenMinuteAnalysis | None = None,
 ) -> AgentPipelineResult:
     """Run both independent agents on the exact same immutable snapshot, then Judge."""
-    bull = run_bull_agent(snapshot, now=now, config=config)
-    bear = run_bear_agent(snapshot, now=now, config=config)
+    bull = run_bull_agent(snapshot, now=now, config=config, fifteen_minute_analysis=fifteen_minute_analysis)
+    bear = run_bear_agent(snapshot, now=now, config=config, fifteen_minute_analysis=fifteen_minute_analysis)
     decision = judge_reports(
         snapshot,
         bull,

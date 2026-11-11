@@ -6,11 +6,34 @@ from math import isfinite
 from zoneinfo import ZoneInfo
 
 import requests
+import threading
+import time
 
 from .candles import Candle, CandleDataError
 
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
 DHAN_CHARTS_URL = "https://api.dhan.co/v2/charts/intraday"
+
+
+class _RequestPacer:
+    """Serialize account-level historical-data calls to stay below Dhan's 5 req/s limit."""
+
+    def __init__(self, minimum_interval: float = 0.21):
+        self.minimum_interval = minimum_interval
+        self._lock = threading.Lock()
+        self._next_request_at = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            delay = self._next_request_at - now
+            if delay > 0:
+                time.sleep(delay)
+                now = time.monotonic()
+            self._next_request_at = now + self.minimum_interval
+
+
+_HISTORICAL_REQUEST_PACER = _RequestPacer()
 
 
 class DhanCandleDataClient:
@@ -63,6 +86,7 @@ class DhanCandleDataClient:
             "toDate": local_now.strftime("%Y-%m-%d %H:%M:%S"),
         }
         try:
+            _HISTORICAL_REQUEST_PACER.wait()
             response = self._session.post(
                 DHAN_CHARTS_URL,
                 json=payload,

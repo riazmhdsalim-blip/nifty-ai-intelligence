@@ -6,8 +6,30 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
+
+
+@runtime_checkable
+class EventStore(Protocol):
+    """Append-only persistence contract used by the paper engine.
+
+    Implementations must preserve append order, reject duplicate event IDs,
+    and return events in append order for a correlation ID. A future external
+    database adapter can implement this contract without changing trading logic.
+    """
+
+    def append(
+        self,
+        event_type: str,
+        correlation_id: str,
+        payload: dict[str, Any],
+        *,
+        occurred_at: datetime | None = None,
+        event_id: str | None = None,
+    ) -> AgentEvent: ...
+
+    def read(self, correlation_id: str) -> tuple[AgentEvent, ...]: ...
 
 
 class EventStoreError(RuntimeError):

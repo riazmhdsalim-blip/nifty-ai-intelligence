@@ -55,3 +55,16 @@ def test_decode_previous_close_is_float_and_open_interest_is_not_used_as_close()
     decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
     assert decoded["previous_close"] == pytest.approx(22450.75)
     assert decoded["previous_close"] != 987654
+
+
+def test_index_packet_is_kept_opaque_until_dhan_documents_its_layout():
+    # Dhan v2 annexure names response code 1 but does not document its payload.
+    # It must not be interpreted as ticker fields or a previous close.
+    packet = struct.pack("<BHBI", 1, 32, 0, 13) + bytes(24)
+    decoded = decode_packet(packet, key_by_exchange_id={(0, "13"): "IDX_I|13"})
+
+    assert decoded == {"key": "IDX_I|13", "kind": "index_raw"}
+    assert "ltp" not in decoded
+    assert "ltt" not in decoded
+    assert "previous_close" not in decoded
+

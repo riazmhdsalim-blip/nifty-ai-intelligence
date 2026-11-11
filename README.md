@@ -49,7 +49,8 @@ Official NIFTY constituents + Upstox instrument master
 - Shared market snapshot and agent report data contracts.
 - Fail-closed snapshot freshness and completeness checks.
 - Deterministic Judge safety gates.
-- Independent pre-trade risk gate: Judge verdict/side matching, data health, broker health, market session, kill switch, position count, quantity, premium, order value, protective stop, estimated loss, and daily loss.
+- Independent pre-trade risk gate: Judge verdict/side matching, data health, broker health, market session, kill switch, position count, quantity, premium, order value, protective stop, estimated loss, and cumulative daily loss budget.
+- SQLite WAL-backed append-only event journal with correlation IDs, duplicate-event rejection, and restart-readable history (not yet connected to a live execution loop).
 - Upstox read-only Full Market Quotes V3 client.
 - Upstox V3 historical and intraday candle client for 1-, 5-, and 15-minute intervals, with timezone/OHLC validation.
 - NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
@@ -64,7 +65,7 @@ Official NIFTY constituents + Upstox instrument master
 - Verified official index weights for true weighted constituent contribution calculations.
 - Bull and Bear LLM agents and an independent evidence-grounded Judge.
 - Broker contract discovery and option-chain suitability checks.
-- Persistent trade state, execution adapter, order reconciliation, stop/target management, restart recovery, alerts, and emergency controls.
+- Persistent position/order state, execution adapter, broker order reconciliation, stop/target management, full restart recovery, alerts, and operational emergency controls.
 - Dashboard and end-to-end market-session testing.
 
 ## Local setup

@@ -9,7 +9,7 @@ import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, time as clock_time, timezone
+from datetime import datetime, time as clock_time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -46,11 +46,31 @@ class CloudRuntime:
         self._stopping = False
 
     def _request_already_made(self, local_date: str) -> bool:
-        return any(
-            event.event_type == "token_approval_request"
+        events = self.store.read(CLOUD_CORRELATION_ID)
+        requests = [
+            event for event in events
+            if event.event_type == "token_approval_request"
             and event.payload.get("local_date") == local_date
-            for event in self.store.read(CLOUD_CORRELATION_ID)
-        )
+        ]
+        if not requests:
+            return False
+
+        latest_request = requests[-1]
+        if latest_request.payload.get("result") == "requested":
+            approved_after_request = any(
+                event.event_type == "token_approved"
+                and event.occurred_at >= latest_request.occurred_at
+                for event in events
+            )
+            # An approved token only exists in memory. If the service restarted,
+            # request a fresh approval instead of assuming the lost token is usable.
+            return not approved_after_request
+
+        # Retry failed request attempts after a short cooldown, not every 30 seconds.
+        if latest_request.payload.get("result") == "failed":
+            age = (datetime.now(timezone.utc) - latest_request.occurred_at).total_seconds()
+            return age < timedelta(minutes=5).total_seconds()
+        return False
 
     async def request_daily_approval(self, local_date: str) -> None:
         client_id = os.getenv("UPSTOX_CLIENT_ID", "").strip()

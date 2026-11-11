@@ -89,15 +89,20 @@ class DhanV2WebSocket:
     async def stream(self, instruments: DhanInstrumentSet) -> AsyncIterator[DhanFeedEvent]:
         url = f"{FEED_URL}?version=2&token={self.access_token}&clientId={self.client_id}&authType=2"
         segment_codes = {"IDX_I": 0, "NSE_EQ": 1, "NSE_FNO": 2}
+        # Dhan v2 documents response code 1 as an Index Packet but does not
+        # document its payload layout. NIFTY and India VIX are therefore
+        # obtained through the documented REST OHLC snapshot adapter.
+        # Keep this WebSocket subscription on the 50 NSE cash constituents.
+        subscribed_instruments = tuple(instruments.constituents)
         by_id = {
             (segment_codes[x.exchange_segment], x.security_id): f"{x.exchange_segment}|{x.security_id}"
-            for x in instruments.all_instruments
+            for x in subscribed_instruments
         }
         request_code = {"ticker": 15, "quote": 17, "full": 21}[self.mode]
         async with websockets.connect(url, ping_interval=20, ping_timeout=40, open_timeout=20, max_size=4 * 1024 * 1024) as ws:
             all_items = [
                 {"ExchangeSegment": x.exchange_segment, "SecurityId": x.security_id}
-                for x in instruments.all_instruments
+                for x in subscribed_instruments
             ]
             for offset in range(0, len(all_items), 100):
                 batch = all_items[offset:offset + 100]

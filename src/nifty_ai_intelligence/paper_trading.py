@@ -529,6 +529,16 @@ class PaperTradingEngine:
                     },
                 )
                 continue
+            if self.options.get_market_status("NSE") != "NORMAL_OPEN":
+                self._append(
+                    "paper_exit_pending",
+                    {
+                        "position_id": position_id,
+                        "at": now.astimezone(timezone.utc).isoformat(),
+                        "reason": "NSE session closed during option quote retrieval; simulated exit deferred",
+                    },
+                )
+                continue
             quote = chain.quotes.get(str(position["instrument_key"]))
             if quote is None:
                 self._append(
@@ -570,19 +580,6 @@ class PaperTradingEngine:
                 exit_reason = "MAX_HOLDING_TIME"
             elif local_now >= self.settings.force_exit_time:
                 exit_reason = "SESSION_END"
-            if exchange_status != "NORMAL_OPEN":
-                # Without an active market and live bid, never fabricate an exit fill.
-                if exit_reason:
-                    self._append(
-                        "paper_exit_pending",
-                        {
-                            "position_id": position_id,
-                            "at": now.astimezone(timezone.utc).isoformat(),
-                            "reason": exit_reason,
-                            "exchange_status": exchange_status,
-                        },
-                    )
-                continue
             if not exit_reason:
                 continue
 

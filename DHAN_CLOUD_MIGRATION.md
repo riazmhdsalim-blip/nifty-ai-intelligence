@@ -97,3 +97,15 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - Dhan's official Market Quote API provides LTP/OHLC snapshots, but those fields are not an authoritative exchange-session status field. A successful quote response alone must not be interpreted as proof that the exchange is open.
 - A third-party API index describes `/v2/globalstocks/marketstatus`, but its `globalstocks` scope is not evidence that it reports NSE equity/F&O session status. It is excluded from the NSE status solution unless Dhan confirms its scope.
 - Decision: keep `get_market_status()` returning UNKNOWN. Next verification is a written Dhan clarification of feed code 7 (payload, applicable segments, OPEN/CLOSED/HALT states, special sessions, delivery timing) and whether a documented NSE market-status endpoint exists. Do not code a parser or relax the entry gate before that contract is confirmed.
+
+## Official SDK inspection: Market Status Packet is not yet safe to use as an OPEN/CLOSED gate
+
+The official `dhan-oss/DhanHQ-py` source (`src/dhanhq/marketfeed.py`, `MarketFeed.process_status`) parses response code 7 using the 8-byte header format `<BHBI`, but then unconditionally returns the string `Markets Open`. It does not inspect any payload or encode a distinct CLOSED value. The older v1 prose says code 7 is a notification on market Open and Close, but the official SDK implementation does not distinguish those states. The v2 feed docs also omit a status payload schema.
+
+Consequences:
+- We can now ground the packet framing as an 8-byte header in the official Python SDK, but we cannot safely derive both OPEN and CLOSED states from its documented/implemented semantics.
+- Do not implement code 7 as an `OPEN` signal. A one-way notification cannot establish current status after reconnect, and a missed close notification could leave stale state.
+- Keep the engine's market status as UNKNOWN. The code 7 packet may be logged for diagnostics after a dedicated fixture-backed parser is added, but it must not authorize entries or override stale-state controls.
+- Request written clarification from Dhan on whether code 7 is sent on both transitions, how the transition is encoded (if at all), whether it is broadcast across NSE_EQ/NSE_FNO/IDX_I, and whether a reconnect receives the current state. Until answered, this is not an authoritative two-state session-status source.
+
+Official source inspected: https://github.com/dhan-oss/DhanHQ-py/blob/main/src/dhanhq/marketfeed.py (MarketFeed.process_status); Dhan v1 feed description: https://dhanhq.co/docs/v1/live-market-feed/; Dhan v2 feed reference: https://dhanhq.co/docs/v2/live-market-feed/.

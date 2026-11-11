@@ -404,7 +404,10 @@ class PaperTradingEngine:
             return self._reject(snapshot, decision, "Option-chain NIFTY spot does not agree with the Judge snapshot")
         if self.options is None or self.options.get_market_status("NSE") != "NORMAL_OPEN":
             return self._reject(snapshot, decision, "NSE market closed before simulated entry")
-        selected = self._select_contract(decision, contracts, chain, now)
+        try:
+            selected = self._select_contract(decision, contracts, chain, now)
+        except ValueError as exc:
+            return self._reject(snapshot, decision, str(exc))
         contract = selected.contract
         quote = selected.quote
         quantity = contract.lot_size * self.settings.lots_per_trade

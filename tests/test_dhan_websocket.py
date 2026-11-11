@@ -21,3 +21,12 @@ def test_unknown_security_is_ignored():
 def test_truncated_packet_fails_closed():
     with pytest.raises(DhanFeedError):
         decode_packet(b"123", key_by_exchange_id={})
+
+def test_decode_quote_packet():
+    header = struct.pack("<BHBI", 4, 50, 1, 12345)
+    payload = struct.pack("<fHIfIIIIII", 22500.5, 25, 1730000000, 22490.0, 100000, 2500, 3000, 22000.0, 0.0, 22600.0)
+    # Packet fixture is intentionally only the documented quote fields used by the decoder.
+    packet = header + payload
+    decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
+    assert decoded["ltp"] == pytest.approx(22500.5)
+    assert decoded["volume"] == 100000

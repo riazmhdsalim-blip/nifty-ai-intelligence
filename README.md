@@ -1,77 +1,62 @@
 # NIFTY AI Intelligence
 
-An autonomous NIFTY 50 trading-agent foundation, built in independently testable stages. The intended live decision chain is:
+An independently testable NIFTY 50 autonomous-agent foundation.
 
-- **Bull Agent** builds the strongest evidence-based bullish case.
-- **Bear Agent** independently challenges it and builds the bearish case.
-- **Judge Agent** evaluates both against the exact same immutable market snapshot and returns **BUY CALL**, **BUY PUT**, or **WAIT**.
-- **Independent Risk Engine** can veto any directional Judge verdict.
-- **Execution and position-management services** will only be added after the data, risk, and paper-trading stages are verified and separately authorised.
+The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> contract suitability -> independent Risk Engine -> (future) order execution -> (future) position management**.
 
 ## Safety and scope
-- Current repository remains **read-only**. No order placement, modification, or cancellation is implemented.
-- The risk module is a pre-trade permission gate only; it is not a broker adapter and does not execute orders.
-- No broker execution module is included.
-- Never commit API keys, access tokens, OAuth codes, passwords, or account data.
-- Missing, stale, inconsistent, or incomplete required data must force **WAIT**.
-- Bull and Bear receive the same immutable, timestamped snapshot.
-- A directional NIFTY view alone does not establish that an option trade is suitable; contract identity, premium, liquidity, volatility, and risk checks are separate.
-- At the eventual authorised live stage, the Judge will make trade-direction decisions without per-trade manual approval. The risk engine retains independent veto authority and emergency shutdown must override all agents.
 
-## Architecture
-```
-Official NIFTY constituents + Upstox instrument master
-                         |
-              Quote / candle ingestion
-                         |
-           Validation + immutable snapshot
-                         |
-                  +------+------+
-                  |             |
-                Bull           Bear
-                  |             |
-                  +------+------+
-                         |
-                       Judge
-                         |
-              BUY CALL / BUY PUT / WAIT
-                         |
-               Contract suitability
-                         |
-              Independent Risk Engine
-                         |
-              Execution (future stage)
-                         |
-          Position management + audit log
-```
+- The repository is currently **read-only**. No broker order placement, modification, or cancellation is implemented.
+- The Judge will eventually choose BUY CALL, BUY PUT, or WAIT from both independent cases using the same immutable, timestamped market snapshot.
+- The independent Risk Engine can veto any directional decision.
+- Missing, stale, inconsistent, or incomplete required data must force WAIT.
+- A directional NIFTY view alone does not establish that an option contract is suitable.
+- Never commit API keys, API secrets, access tokens, OAuth codes, passwords, or account data.
+- At the eventual authorised live stage, the Judge will make trade-direction decisions without per-trade manual approval. The Risk Engine and emergency shutdown retain independent veto authority.
 
-## Implemented so far
-- Shared market snapshot and agent report data contracts.
-- Fail-closed snapshot freshness and completeness checks.
-- Deterministic Judge safety gates.
-- Independent pre-trade risk gate: Judge verdict/side matching, data health, broker health, market session, kill switch, position count, quantity, premium, order value, protective stop, estimated loss, and cumulative daily loss budget.
-- SQLite WAL-backed append-only event journal with correlation IDs, duplicate-event rejection, and restart-readable history (not yet connected to a live execution loop).
-- Upstox read-only Full Market Quotes V3 client.
-- Upstox V3 historical and intraday candle client for 1-, 5-, and 15-minute intervals, with timezone/OHLC validation.
-- NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
-- Strict 15-minute index/constituent alignment analysis with breadth, strongest/weakest movers, and equal-weight average move (not index-weighted contribution).
-- One-shot snapshot collection command.
-- Upstox V3 WebSocket authorization, Protobuf decoding, and bounded reconnect loop with stable-connection retry accounting.
-- Live feed cache that builds a shared immutable quote snapshot only when all 52 required instruments have fresh provider-timestamped updates.
-- Read-only live monitor that journals feed-health events and complete snapshots to a local SQLite database; local runtime databases are excluded from Git.
-- Unit tests and GitHub Actions test workflow.
+## Implemented
+
+- Shared market snapshot and agent report data contracts, fail-closed validation, and deterministic Judge safety gates.
+- Independent pre-trade risk gate.
+- SQLite WAL-backed append-only event journal.
+- Upstox read-only Full Market Quotes V3 and historical/intraday candle clients.
+- NIFTY 50 constituent and Upstox instrument-master resolution.
+- Strict 15-minute index/constituent alignment analysis (equal-weight average move, not index-weighted contribution).
+- Upstox V3 WebSocket authorization, Protobuf decoding, bounded reconnect, live 52-instrument snapshot builder, and read-only monitor.
+- Cloud HTTP service with health/readiness endpoints.
+- Upstox semi-automated daily token approval request and notifier webhook. Approved tokens are held in process memory only and are never written to SQLite or Git.
+- Docker image, Render deployment blueprint, and token-validation tests.
 
 ## Not yet implemented
-- Long-running live market-session supervisor, heartbeat/market-status handling, and session state orchestration.
-- Multi-instrument candle collection/orchestration and session-level storage.
-- Verified official index weights for true weighted constituent contribution calculations.
-- Bull and Bear LLM agents and an independent evidence-grounded Judge.
-- Broker contract discovery and option-chain suitability checks.
-- Persistent position/order state, execution adapter, broker order reconciliation, stop/target management, full restart recovery, alerts, and operational emergency controls.
-- Dashboard and end-to-end market-session testing.
 
-## Local setup
-Python 3.11+ recommended.
+- Market-holiday-aware scheduling and full operational alerting.
+- Full intraday candle orchestration and official index-weighted constituent contribution calculations.
+- Bull and Bear LLM agents and an independent evidence-grounded Judge.
+- Option-chain/contract selection, liquidity and volatility suitability.
+- Historical backtesting and paper-trading simulation.
+- Broker execution, persistent order/position state, reconciliation, stop/target management, and restart recovery for trades.
+- Dashboard and end-to-end live market-session verification.
+
+## Cloud operation (prepared, not activated)
+
+The cloud service is designed to run without your laptop. On weekdays, it requests an Upstox token at **08:40 India time**. Upstox sends an approval notification in its app and by WhatsApp. After you approve, Upstox posts the token to the configured notifier URL. The service starts the read-only feed monitor and stops it when the token expires.
+
+This is **semi-automated authentication**, not automatic credential bypass: Upstox requires the account holder to approve token generation. Its documented token expiry is 03:30 AM the following day.
+
+Before activation:
+
+1. Create the cloud service from `render.yaml` in Render. It selects a paid Starter web service and a 1 GB persistent disk.
+2. Add `UPSTOX_CLIENT_ID`, `UPSTOX_CLIENT_SECRET`, and a strong random `UPSTOX_WEBHOOK_SECRET` as Render secrets. Do not put them in GitHub or this repository.
+3. Configure the Upstox Developer App's notifier URL as `https://YOUR-SERVICE-DOMAIN/upstox/notifier/YOUR-WEBHOOK-SECRET`.
+4. Confirm the service health endpoint is working, then approve the daily Upstox token request from the Upstox app/WhatsApp notification.
+
+The webhook secret is part of the URL. Keep it private. The service validates the configured application ID and daily token timestamps. It does not persist the access token.
+
+**No Render service has been created, no credentials have been added, and no money has been spent.** Render's current published compute price for the selected Starter tier is $7/month; a 1 GB persistent disk adds $0.25/month, before taxes or excess bandwidth. Review the current billable amount before deployment.
+
+## Local development
+
+Python 3.11+ is recommended.
 
 ```bash
 python -m venv .venv
@@ -84,17 +69,18 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Set `UPSTOX_ACCESS_TOKEN` in your local environment. Never paste it into chat or commit it to GitHub. For a continuous read-only WebSocket session, run:
+For a local read-only WebSocket session, set `UPSTOX_ACCESS_TOKEN` in your local environment and run:
 
 ```bash
 python -m nifty_ai_intelligence.live_monitor
 ```
 
-The monitor writes durable feed events and validated market snapshots to `.data/agent_events.sqlite3`. It prints `SNAPSHOT_READY` only when the index, VIX, and all 50 constituents have valid, fresh provider timestamps. It does not place orders. For a one-shot REST quote check instead, run `python -m nifty_ai_intelligence.collect_once`.
+The monitor writes feed-health events and validated snapshots to `.data/agent_events.sqlite3`. It prints `SNAPSHOT_READY` only when the index, VIX, and all 50 constituents have valid, fresh provider timestamps. It does not place orders. A one-shot REST quote check is available with `python -m nifty_ai_intelligence.collect_once`.
 
 ## Data sources
+
 - Upstox Full Market Quotes V3 for quotes.
 - Upstox's official instrument master for instrument keys.
 - NSE Indices' published NIFTY 50 constituent CSV for current index membership.
 
-The first live run still needs a valid Upstox access token in the user's local environment. The collector and WebSocket have not yet been authenticated or tested against a live market session. Automated tests do not prove live broker connectivity.
+The collector and WebSocket have not yet been authenticated against a live market session. Automated tests do not prove live broker connectivity.

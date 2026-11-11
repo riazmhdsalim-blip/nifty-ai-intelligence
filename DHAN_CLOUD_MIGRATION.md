@@ -89,3 +89,11 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - NSE's official Live Equity Market page displays a current status string such as “Normal Market is Closed” with an as-of timestamp. This is useful as an independent operational reference, but no stable public API contract, authentication policy, response schema or uptime guarantee was established in this review.
 - Therefore these pages are not yet wired into the trading engine. Do not scrape an undocumented internal endpoint or infer OPEN from weekday/time. Until a stable, approved machine-readable source and stale-data policy are tested, the market-status adapter remains UNKNOWN and the paper engine stays fail-closed.
 - Candidate primary references: https://www.nseindia.com/resources/exchange-communication-holidays and https://www.nseindia.com/market-data/live-equity-market.
+
+## Dhan-native market-status packet assessment
+
+- Dhan's official WebSocket annexure lists feed response code `7` as `Market Status Packet`. However, the official Live Market Feed page documents the binary header and payload layouts for index, ticker, previous-close, quote, OI and full packets, but does not document the payload schema, segment semantics, state values or timing for response code `7`.
+- The current Dhan WebSocket decoder safely ignores unrecognised response codes. It must continue to do so until Dhan publishes the packet contract or confirms it in writing; guessing the payload would be unsafe.
+- Dhan's official Market Quote API provides LTP/OHLC snapshots, but those fields are not an authoritative exchange-session status field. A successful quote response alone must not be interpreted as proof that the exchange is open.
+- A third-party API index describes `/v2/globalstocks/marketstatus`, but its `globalstocks` scope is not evidence that it reports NSE equity/F&O session status. It is excluded from the NSE status solution unless Dhan confirms its scope.
+- Decision: keep `get_market_status()` returning UNKNOWN. Next verification is a written Dhan clarification of feed code 7 (payload, applicable segments, OPEN/CLOSED/HALT states, special sessions, delivery timing) and whether a documented NSE market-status endpoint exists. Do not code a parser or relax the entry gate before that contract is confirmed.

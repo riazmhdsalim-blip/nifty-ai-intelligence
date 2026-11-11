@@ -1,6 +1,6 @@
 """Collect a strict common, completed 15-minute candle across NIFTY and all 50 stocks.
 
-Each instrument has its own Upstox candle request. Workers create their own client
+Each instrument has its own provider candle request. Workers create their own client
 sessions so the HTTP session is never shared across threads. The collector fails
 closed if any request fails or a complete common timestamp is unavailable.
 """

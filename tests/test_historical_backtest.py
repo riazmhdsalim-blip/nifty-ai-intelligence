@@ -168,6 +168,8 @@ def test_backtest_enters_at_next_bar_open_not_signal_bar_close():
     assert report.buy_call_signals == 5
     assert report.buy_put_signals == 0
     assert stat.trades == 4
+    assert len(report.trades) == 4
+    assert "current NIFTY 50 constituent list" in report.limitation
     first_trade = next(
         trade for trade in _trades(frames, INSTRUMENTS)
         if trade.horizon_bars == 1

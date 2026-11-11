@@ -1,0 +1,118 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from nifty_ai_intelligence.agents import AgentConfig, run_bear_agent, run_bull_agent
+from nifty_ai_intelligence.decision_pipeline import evaluate_snapshot
+from nifty_ai_intelligence.models import Direction, InstrumentQuote, MarketSnapshot, Verdict
+
+
+NOW = datetime(2026, 11, 11, 5, 0, tzinfo=timezone.utc)
+
+
+def make_snapshot(index_pct: float, stock_pcts: list[float], *, complete=True, age=0, previous_close=True):
+    assert len(stock_pcts) == 50
+    timestamp = NOW - timedelta(seconds=age)
+    index_prev = 24000.0 if previous_close else None
+    index = InstrumentQuote(
+        "NSE_INDEX|Nifty 50",
+        24000.0 * (1 + index_pct / 100),
+        index_prev,
+        100000,
+        timestamp,
+    )
+    constituents = tuple(
+        InstrumentQuote(
+            f"NSE_EQ|STOCK{i:02d}",
+            100.0 * (1 + pct / 100),
+            100.0 if previous_close else None,
+            1000,
+            timestamp,
+        )
+        for i, pct in enumerate(stock_pcts)
+    )
+    return MarketSnapshot(
+        "agent-test-snapshot",
+        timestamp,
+        "NIFTY 50",
+        index,
+        constituents,
+        14.0,
+        complete,
+    )
+
+
+def test_bull_agent_builds_bull_case_with_opposing_evidence():
+    snapshot = make_snapshot(0.30, [0.20] * 40 + [-0.10] * 10)
+    report = run_bull_agent(snapshot, now=NOW)
+    assert report.direction == Direction.BULLISH
+    assert report.snapshot_id == snapshot.snapshot_id
+    assert report.confidence >= 65
+    assert report.evidence
+    assert report.contradictions
+    assert report.invalidation
+
+
+def test_bear_agent_builds_bear_case_with_opposing_evidence():
+    snapshot = make_snapshot(-0.30, [-0.20] * 40 + [0.10] * 10)
+    report = run_bear_agent(snapshot, now=NOW)
+    assert report.direction == Direction.BEARISH
+    assert report.snapshot_id == snapshot.snapshot_id
+    assert report.confidence >= 65
+    assert report.evidence
+    assert report.contradictions
+
+
+def test_agents_receive_same_snapshot_and_judge_returns_buy_call():
+    snapshot = make_snapshot(0.30, [0.20] * 40 + [-0.10] * 10)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    assert result.bull_report.snapshot_id == result.bear_report.snapshot_id == result.snapshot_id
+    assert result.judge_decision.verdict == Verdict.BUY_CALL
+    assert result.judge_decision.snapshot_id == snapshot.snapshot_id
+
+
+def test_judge_returns_buy_put_for_qualified_bear_case():
+    snapshot = make_snapshot(-0.30, [-0.20] * 40 + [0.10] * 10)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    assert result.judge_decision.verdict == Verdict.BUY_PUT
+
+
+def test_balanced_snapshot_forces_wait():
+    snapshot = make_snapshot(0.01, [0.02] * 25 + [-0.02] * 25)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    assert result.judge_decision.verdict == Verdict.WAIT
+
+
+def test_missing_previous_close_forces_wait():
+    snapshot = make_snapshot(0.30, [0.20] * 50, previous_close=False)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    assert result.bull_report.direction == Direction.NEUTRAL
+    assert result.bear_report.direction == Direction.NEUTRAL
+    assert result.judge_decision.verdict == Verdict.WAIT
+
+
+def test_stale_snapshot_forces_both_agents_to_neutral_and_judge_wait():
+    snapshot = make_snapshot(0.30, [0.20] * 50, age=20)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    assert result.bull_report.direction == Direction.NEUTRAL
+    assert result.bear_report.direction == Direction.NEUTRAL
+    assert result.judge_decision.verdict == Verdict.WAIT
+
+
+def test_incomplete_snapshot_forces_wait():
+    snapshot = make_snapshot(0.30, [0.20] * 50, complete=False)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    assert result.judge_decision.verdict == Verdict.WAIT
+
+
+def test_rule_strength_score_is_not_described_as_probability():
+    snapshot = make_snapshot(0.30, [0.20] * 50)
+    result = evaluate_snapshot(snapshot, now=NOW)
+    from nifty_ai_intelligence.decision_pipeline import report_to_payload
+    payload = report_to_payload(result.bull_report)
+    assert payload["confidence_type"] == "uncalibrated_rule_strength_not_probability"
+
+
+def test_config_rejects_unreasonable_breadth_threshold():
+    with pytest.raises(ValueError):
+        AgentConfig(min_breadth_fraction=0.5)

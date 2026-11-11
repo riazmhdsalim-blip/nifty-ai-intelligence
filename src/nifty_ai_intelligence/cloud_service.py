@@ -21,6 +21,7 @@ from .event_store import SQLiteEventStore
 from .live_monitor import run as run_live_monitor
 from .fifteen_minute_monitor import run_fifteen_minute_monitor
 from .cloud_backtest import run_cloud_historical_backtest
+from .paper_trading import PaperSettings, PaperTradingEngine
 
 LOGGER = logging.getLogger("nifty_ai_intelligence.cloud")
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
@@ -292,6 +293,8 @@ class CloudRuntime:
             "monitor_task_running": feed_running,
             "token_expires_at": self.token.expires_at.isoformat() if token_valid else None,
             "orders_enabled": False,
+            "paper_trading_enabled": PaperSettings.from_environment().enabled,
+            "execution_mode": "PAPER_ONLY",
             "historical_backtest": {key: value for key, value in self.backtest_state.items() if key != "result"},
         }
 
@@ -373,6 +376,36 @@ async def historical_backtest_status(request: Request) -> dict[str, Any]:
     if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
         raise HTTPException(status_code=404, detail="Not found")
     return request.app.state.runtime.backtest_state
+
+
+
+@app.get("/admin/paper/status")
+async def paper_trading_status(request: Request) -> dict[str, Any]:
+    configured_secret = os.getenv("NIFTY_ADMIN_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-admin-secret", "")
+    if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
+        raise HTTPException(status_code=404, detail="Not found")
+    runtime: CloudRuntime = request.app.state.runtime
+    engine = PaperTradingEngine(runtime.store, None, settings=PaperSettings.from_environment())
+    return engine.status()
+
+
+@app.post("/admin/paper/kill-switch")
+async def set_paper_kill_switch(request: Request) -> dict[str, Any]:
+    configured_secret = os.getenv("NIFTY_ADMIN_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-admin-secret", "")
+    if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("active"), bool):
+            raise ValueError("active must be a JSON boolean")
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Send JSON with active: true or false") from None
+    runtime: CloudRuntime = request.app.state.runtime
+    engine = PaperTradingEngine(runtime.store, None, settings=PaperSettings.from_environment())
+    engine.set_kill_switch(payload["active"], source="admin_api")
+    return {"paper_kill_switch_active": engine.status()["kill_switch_active"], "mode": "PAPER_ONLY"}
 
 
 @app.post("/upstox/notifier/{webhook_secret}")

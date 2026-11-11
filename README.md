@@ -23,6 +23,8 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 - NIFTY 50 constituent and Upstox instrument-master resolution.
 - Strict 15-minute index/constituent alignment analysis (equal-weight average move, not index-weighted contribution).
 - Upstox V3 WebSocket authorization, Protobuf decoding, bounded reconnect, live 52-instrument snapshot builder, and read-only monitor.
+- Cloud-scheduled 15-minute candle monitor that queries NIFTY plus all 50 constituents, ignores unfinished candles, and requires one recent common completed timestamp before analysis.
+- Live Bull/Bear/Judge pipeline now requires the same fresh aligned 15-minute analysis and the quote snapshot to point in the same direction; missing, stale, or opposing evidence forces WAIT.
 - Deterministic Bull and Bear research agents that calculate NIFTY's move from previous close, 50-stock breadth, and equal-weight constituent average from the same validated snapshot.
 - Judge orchestration that emits BUY CALL, BUY PUT, or WAIT, validates each agent's mandate/evidence/invalidation, and fails closed on conflicts. Agent reports, opposing evidence, and Judge decisions are journalled with their source snapshot.
 - Cloud HTTP service with health/readiness endpoints.
@@ -32,7 +34,7 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 ## Not yet implemented
 
 - Market-holiday-aware scheduling and full operational alerting.
-- Full intraday candle orchestration and official index-weighted constituent contribution calculations.
+- Historical backtesting and calibration of the initial daily/15-minute thresholds; official index-weighted constituent contribution calculations.
 - LLM-powered Bull and Bear reasoning and an LLM-supported evidence-grounded Judge. The current agent layer is intentionally deterministic and provider-neutral; no LLM API has been selected or connected.
 - Option-chain/contract selection, liquidity and volatility suitability.
 - Historical backtesting and paper-trading simulation.
@@ -43,7 +45,7 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 
 The first Bull/Bear implementation is a transparent rule-based baseline, not a language-model agent. It uses these initial defaults: NIFTY move of at least 0.10% from previous close, equal-weight average stock move of at least 0.05% in the same direction, and at least 60% of the 50 constituents advancing or declining. The Judge's initial rule-strength gate is 65/100. The score is **not a probability, expected return, or win-rate estimate**. These thresholds are engineering defaults only; historical validation and paper-trading calibration are required before they can be treated as decision rules.
 
-This first version analyses the current quote snapshot against previous close. It does not yet use completed 15-minute candles, intraday market structure, option-chain data, Greeks, volatility surfaces, liquidity, or event/news context. A BUY CALL/BUY PUT output is a directional research verdict only, not an order instruction.
+This first version analyses current quotes against previous close and requires confirmation from a completed, timestamp-aligned 15-minute candle across the NIFTY index and all 50 constituents. It does not yet use broader intraday market structure, option-chain data, Greeks, volatility surfaces, liquidity, or event/news context. A BUY CALL/BUY PUT output is a directional research verdict only, not an order instruction.
 
 ## Cloud operation (prepared, not activated)
 

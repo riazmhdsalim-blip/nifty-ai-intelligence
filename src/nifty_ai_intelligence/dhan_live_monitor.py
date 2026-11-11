@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -118,7 +118,7 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
                         now=local_now,
                         # Require the immediately preceding completed 15-minute bar.
                         # Never silently substitute an older common bar if any symbol is late.
-                        expected_timestamp=check_boundary - __import__("datetime").timedelta(minutes=15),
+                        expected_timestamp=check_boundary - timedelta(minutes=15),
                         max_workers=5,
                     )
                     if bar.candle_timestamp != last_candle_timestamp:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-import requests
+from .dhan_http import DhanHTTPSession
 
 DHAN_MASTER_URL = "https://images.dhan.co/api-data/api-scrip-master.csv"
 NIFTY50_CSV_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv"
@@ -61,7 +61,7 @@ class DhanInstrumentSet:
         return tuple(f"{x.exchange_segment}|{x.security_id}" for x in self.all_instruments)
 
 
-def _get_text(session: requests.Session, url: str, timeout: int = 30) -> str:
+def _get_text(session: Any, url: str, timeout: int = 30) -> str:
     response = session.get(url, timeout=timeout, headers={"User-Agent": "NiftyAIIntelligence/0.3"})
     response.raise_for_status()
     return response.content.decode("utf-8-sig")
@@ -82,8 +82,8 @@ def _first(row: dict[str, str], *names: str) -> str:
     return ""
 
 
-def load_dhan_master(session: requests.Session | None = None, url: str = DHAN_MASTER_URL) -> list[dict[str, str]]:
-    client = session or requests.Session()
+def load_dhan_master(session: Any | None = None, url: str = DHAN_MASTER_URL) -> list[dict[str, str]]:
+    client = session or DhanHTTPSession()
     rows = _rows(_get_text(client, url))
     if not any(_first(r, "SEM_SMST_SECURITY_ID", "SECURITY_ID") for r in rows):
         raise DhanInstrumentError("Dhan master does not contain a recognised Security ID column")
@@ -91,12 +91,12 @@ def load_dhan_master(session: requests.Session | None = None, url: str = DHAN_MA
 
 
 def resolve_nifty50_instruments(
-    session: requests.Session | None = None,
+    session: Any | None = None,
     *,
     master_url: str = DHAN_MASTER_URL,
     constituents_url: str = NIFTY50_CSV_URL,
 ) -> DhanInstrumentSet:
-    client = session or requests.Session()
+    client = session or DhanHTTPSession()
     master = load_dhan_master(client, master_url)
     symbols = _rows(_get_text(client, constituents_url))
     constituent_symbols = {

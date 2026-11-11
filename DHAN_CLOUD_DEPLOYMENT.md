@@ -37,12 +37,12 @@ Sources: Dhan Support — Python runtime, uploads, token/global variables, sched
 ## Known blockers before Dhan Cloud paper deployment
 
 1. Account-level runtime contract: confirm the actual execution-duration limit, restart behaviour, writable filesystem persistence, global-variable availability and any account-specific limits in the logged-in Dhan Cloud workspace. Public docs confirm Python 3.11, ZIP/multi-file uploads, scheduled runs and dashboard logs, but do not settle these account-level details.
-2. 15-minute confirmation: the existing Judge requires aligned completed 15-minute candles for NIFTY and all 50 constituents. This branch does not yet replace the Upstox 15-minute candle collector. Do not bypass this gate.
-3. Market calendar: current adapter uses weekday/time gating only; it cannot identify NSE holidays. Add an authoritative holiday/session calendar before enabling paper entries.
+2. 15-minute confirmation: the Dhan candle adapter now feeds the provider-neutral collector for NIFTY + all 50 constituents. Collection retries after a transient failure every 60 seconds within the same 15-minute boundary; the Judge gate remains strict and must not be bypassed.
+3. Exchange status is a hard blocker: `DhanOptionsClient.get_market_status()` deliberately returns `UNKNOWN` because no authoritative Dhan REST exchange-status endpoint has been verified. The paper engine therefore rejects all entries and does not manage exits using assumed status. Do not replace this with weekday/time-only logic. A validated exchange-status source and NSE holiday/special-session calendar are required.
 4. Instrument master validation: run the resolver against the current official master and assert exactly 50 unique NIFTY constituent Security IDs plus unique NIFTY and India VIX index IDs.
 5. Binary feed validation: capture sanitized live Dhan packets in the user's environment and verify packet boundaries, segment codes, timestamps, previous-close packets and all 52 instruments.
 6. Option-chain contract matching: validate current scrip-master columns and returned security_id values against a live NIFTY option-chain response, including lot size and tick size.
-7. Paper engine semantics: run end-to-end tests for open/mark/exit/restart and verify the option-chain one-request-per-three-seconds limit.
+7. Paper engine semantics: run end-to-end tests for open/mark/exit/restart and verify the option-chain one-request-per-three-seconds limit. Existing SQLite WAL recovery is proven locally, but Cloud filesystem persistence is unverified; do not treat a local SQLite file as durable Cloud storage without confirmation.
 8. Dhan Cloud integration: adapt the strategy to Dhan Cloud's actual entrypoint and persistence model. Existing FastAPI/Render service is not assumed to run inside Dhan Cloud.
 
 ## Safety

@@ -27,6 +27,25 @@ INDIA_TZ = ZoneInfo("Asia/Kolkata")
 CLOUD_CORRELATION_ID = "cloud-runtime"
 
 
+def validate_backtest_dates(
+    start_date: date,
+    end_date: date,
+    *,
+    today: date | None = None,
+) -> tuple[date, date]:
+    """Validate one bounded Upstox 15-minute historical download request."""
+    current_day = today or datetime.now(INDIA_TZ).date()
+    if start_date < date(2022, 1, 1):
+        raise ValueError("15-minute Upstox history is documented from January 2022")
+    if start_date > end_date:
+        raise ValueError("start_date must be on or before end_date")
+    if (end_date - start_date).days > 30:
+        raise ValueError("one request can cover at most 31 calendar days")
+    if end_date > current_day:
+        raise ValueError("end_date cannot be in the future")
+    return start_date, end_date
+
+
 def _configured_request_time() -> clock_time:
     raw = os.getenv("UPSTOX_TOKEN_REQUEST_TIME", "08:40").strip()
     try:
@@ -333,14 +352,7 @@ async def start_historical_backtest(request: Request) -> dict[str, str]:
             raise ValueError("JSON object required")
         start_date = date.fromisoformat(str(payload.get("start_date", "")))
         end_date = date.fromisoformat(str(payload.get("end_date", "")))
-        if start_date < date(2022, 1, 1):
-            raise ValueError("Upstox 15-minute historical candles are documented from January 2022")
-        if start_date > end_date:
-            raise ValueError("start_date must be on or before end_date")
-        if (end_date - start_date).days > 30:
-            raise ValueError("One backtest request can cover at most 31 calendar days")
-        if end_date > datetime.now(INDIA_TZ).date():
-            raise ValueError("end_date cannot be in the future")
+        validate_backtest_dates(start_date, end_date)
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="Invalid dates or unsupported historical date range") from None
 

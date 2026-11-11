@@ -7,6 +7,7 @@
 - Public docs do not settle account-specific hard runtime limits, termination/retry guarantees, process restart semantics or local filesystem persistence. These remain verification gates in the user's workspace / with Dhan support.
 - Dhan Cloud has no managed database. Use an approved external durable event store for paper state; do not rely on Cloud-local SQLite/WAL until persistence is explicitly verified. Keep the FastAPI dashboard outside Dhan Cloud.
 - The user connected Dhan Cloud and explicitly subscribed to the ₹499 + GST monthly Data APIs plan. The Cloud usage page showed 100 free credits and 0 compute used. No strategy deployment/run, external database or additional Cloud-credit purchase has been started; no credentials are stored in GitHub.
+- The Dhan Cloud dependency manifest is intentionally separate from the full application manifest: `requirements.txt` contains only `websockets==17.4`. Dhan HTTP calls use standard-library `urllib`; Dhan runtime imports no `requests` or Protobuf modules.
 
 ## Event-store portability and recovery boundary
 
@@ -49,6 +50,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - Dhan Cloud's account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, allowed dependencies, secrets variables and pricing must still be confirmed in the logged-in workspace or with Dhan support. The public portal illustrates a 6h10m market-session run, but does not publish that as a universal limit.
 - Dhan option-chain API is rate-limited to one unique request every 3 seconds. The paper position supervisor must not depend on repeated option-chain calls faster than this; use the WebSocket for live option quotes where supported or rate-limit requests.
 - Dhan's binary WebSocket protocol and exchange-segment/security-ID mapping require fixture-based tests before live connection. NIFTY and India VIX now use the REST OHLC snapshot route; live validation must confirm `IDX_I` support and the returned close/reference-close semantics for both index instruments.
+- Dhan Cloud runtime dependencies have been reduced to the WebSocket client only; Dhan REST adapters use Python's standard-library HTTP implementation. Upstox/Render dependencies remain in the separate pyproject development/application dependency set.
 - Dhan option-chain data supplies Greeks, top bid/ask, quantities, OI and volume, but the response does not provide a per-contract exchange timestamp. Treat response receipt time conservatively and retain two-sided quote/depth checks.
 - Dhan adapter's exchange status currently remains `UNKNOWN` by design; this blocks paper entries until an authoritative status/calendar solution is validated.
 - SQLite WAL recovery works locally, but Cloud filesystem durability is not confirmed. Never rely on an unverified ephemeral file for open paper-position state.
@@ -73,7 +75,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
 - [x] Add Dhan Cloud upload entrypoint (`main.py`) with account global-variable injection, `requirements.txt`, and a fail-closed initial paper kill switch.
 - [ ] Select and implement a durable event-store adapter; validate process termination/restart and open-position recovery against it before enabling paper entries.
-- [x] Run CI and fixture-based tests; code commit `bf26617966cfe54d3547bb7bc5b522ac7dfd8c7f` passed GitHub Actions run [#212](https://github.com/riazmhdsalim-blip/nifty-ai-intelligence/actions/runs/43024692994): 179 tests passed and Docker image build succeeded. The monitor probes Dhan REST index quotes at startup before waiting for WebSocket messages. Static scope confirms no broker order calls in the Dhan adapters.
+- [x] Run CI and fixture-based tests; code commit `81131d65cf631bc07ad297e21195b2aa771c05e8` passed GitHub Actions run [#225](https://github.com/riazmhdsalim-blip/nifty-ai-intelligence/actions/runs/43031173543): 184 tests passed and Docker image build succeeded. Tests verify the Dhan monitor imports without the Upstox `requests`/Protobuf packages, and that Dhan HTTP calls use only the standard library. The monitor probes Dhan REST index quotes at startup before waiting for WebSocket messages. Static scope confirms no broker order calls in the Dhan adapters.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
 - [ ] Run paper trading only; real-money execution remains disabled and outside this migration.
 

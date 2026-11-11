@@ -55,12 +55,12 @@ class OptionChainSnapshot:
     observed_at: datetime
 
 
-def _number(value, field: str, *, allow_zero: bool = False) -> float:
+def _number(value, field: str, *, allow_zero: bool = False, allow_negative: bool = False) -> float:
     try:
         result = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise OptionsDataError(f"Option chain {field} is not numeric") from exc
-    if not isfinite(result) or (result < 0 if allow_zero else result <= 0):
+    if not isfinite(result) or (result < 0 if allow_zero else result <= 0) and not allow_negative:
         raise OptionsDataError(f"Option chain {field} is outside the accepted range")
     return result
 
@@ -203,7 +203,7 @@ class UpstoxOptionsClient:
                         ask_quantity=_integer(market.get("ask_qty"), "ask_qty"),
                         volume=_integer(market.get("volume"), "volume"),
                         open_interest=_integer(market.get("oi"), "oi"),
-                        delta=_number(greeks.get("delta"), "delta", allow_zero=True),
+                        delta=_number(greeks.get("delta"), "delta", allow_zero=True, allow_negative=True),
                         gamma=_number(greeks.get("gamma"), "gamma", allow_zero=True),
                         theta=float(greeks.get("theta", 0.0)),
                         vega=_number(greeks.get("vega"), "vega", allow_zero=True),

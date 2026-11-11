@@ -3,12 +3,16 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from math import isfinite
-from typing import Any, Mapping
+from typing import Any, Mapping, Protocol
 from uuid import uuid4
 
 from .instruments import InstrumentSet
 from .models import InstrumentQuote, MarketSnapshot
-from .websocket_feed import FeedEvent
+
+
+class FeedEventLike(Protocol):
+    """Minimal event shape accepted by the provider-neutral snapshot builder."""
+    feeds: Mapping[str, dict]
 
 
 class FeedSnapshotError(RuntimeError):
@@ -76,7 +80,7 @@ class LiveFeedSnapshotBuilder:
         self._quotes: dict[str, InstrumentQuote] = {}
         self._errors: dict[str, str] = {}
 
-    def ingest(self, event: FeedEvent) -> None:
+    def ingest(self, event: FeedEventLike) -> None:
         for key, raw_feed in event.feeds.items():
             if key not in self.instruments.all_quote_keys:
                 continue

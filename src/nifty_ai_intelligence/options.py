@@ -60,7 +60,7 @@ def _number(value, field: str, *, allow_zero: bool = False, allow_negative: bool
         result = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise OptionsDataError(f"Option chain {field} is not numeric") from exc
-    if not isfinite(result) or (result < 0 if allow_zero else result <= 0) and not allow_negative:
+    if not isfinite(result) or (not allow_negative and (result < 0 if allow_zero else result <= 0)):
         raise OptionsDataError(f"Option chain {field} is outside the accepted range")
     return result
 
@@ -205,12 +205,12 @@ class UpstoxOptionsClient:
                         open_interest=_integer(market.get("oi"), "oi"),
                         delta=_number(greeks.get("delta"), "delta", allow_zero=True, allow_negative=True),
                         gamma=_number(greeks.get("gamma"), "gamma", allow_zero=True),
-                        theta=float(greeks.get("theta", 0.0)),
+                        theta=_number(greeks.get("theta", 0.0), "theta", allow_zero=True, allow_negative=True),
                         vega=_number(greeks.get("vega"), "vega", allow_zero=True),
                         implied_volatility=_number(greeks.get("iv"), "iv", allow_zero=True),
                         observed_at=observed_at,
                     )
-                except (TypeError, ValueError) as exc:
+                except (TypeError, ValueError, OptionsDataError) as exc:
                     # Invalid instruments are ignored; the selector still fails closed
                     # if no contract satisfies all quality requirements.
                     continue

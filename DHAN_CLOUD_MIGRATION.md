@@ -1,5 +1,9 @@
 # Dhan Cloud migration plan
 
+## Event-store portability and recovery boundary
+
+The paper engine now depends on a provider-neutral `EventStore` protocol rather than the SQLite concrete class. The contract requires append-order reads and duplicate event-ID rejection; the existing SQLite WAL implementation satisfies it and remains the local/test adapter. This is an interface seam only: **no external database adapter has been selected or implemented**, and SQLite on Dhan Cloud must not be treated as durable until filesystem persistence is verified. Before any Cloud paper run, select and explicitly approve a durable storage target, then test process termination/restart and open-position recovery against that target.
+
 ## Migration decision
 
 Dhan is the target broker and Dhan Cloud is the target runtime. This branch isolates the migration from the existing Upstox implementation. The existing `main` branch remains unchanged.

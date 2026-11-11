@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from math import isfinite
 
 from .models import JudgeDecision, Verdict
 
@@ -27,8 +28,9 @@ class RiskLimits:
     def __post_init__(self) -> None:
         if self.max_order_quantity <= 0:
             raise ValueError("max_order_quantity must be positive")
-        if min(self.max_premium_per_unit, self.max_order_value, self.max_daily_loss) <= 0:
-            raise ValueError("monetary risk limits must be positive")
+        monetary_limits = (self.max_premium_per_unit, self.max_order_value, self.max_daily_loss)
+        if not all(isfinite(value) and value > 0 for value in monetary_limits):
+            raise ValueError("monetary risk limits must be finite and positive")
         if self.max_open_positions < 0:
             raise ValueError("max_open_positions cannot be negative")
 
@@ -88,20 +90,30 @@ def assess_order(
     if context.open_positions < 0:
         reasons.append("Open-position count is invalid")
 
-    if proposal.quantity <= 0 or proposal.quantity > limits.max_order_quantity:
+    if not isinstance(proposal.quantity, int) or isinstance(proposal.quantity, bool):
+        reasons.append("Order quantity must be a whole number")
+    elif proposal.quantity <= 0 or proposal.quantity > limits.max_order_quantity:
         reasons.append("Order quantity is outside configured limit")
-    if proposal.premium <= 0 or proposal.premium > limits.max_premium_per_unit:
+    if not isfinite(proposal.premium) or proposal.premium <= 0 or proposal.premium > limits.max_premium_per_unit:
         reasons.append("Option premium is outside configured limit")
     order_value = proposal.quantity * proposal.premium
     if order_value > limits.max_order_value:
         reasons.append("Order value exceeds configured limit")
-    if proposal.stop_loss_premium <= 0 or proposal.stop_loss_premium >= proposal.premium:
+    if not isfinite(proposal.stop_loss_premium) or proposal.stop_loss_premium <= 0 or proposal.stop_loss_premium >= proposal.premium:
         reasons.append("A valid protective stop-loss premium is required")
-    if proposal.estimated_worst_case_loss <= 0 or proposal.estimated_worst_case_loss > limits.max_daily_loss:
-        reasons.append("Estimated worst-case loss exceeds configured risk limit")
+    if not isfinite(proposal.estimated_worst_case_loss) or proposal.estimated_worst_case_loss <= 0:
+        reasons.append("Estimated worst-case loss must be finite and positive")
 
-    daily_pnl = context.daily_realised_pnl + context.daily_unrealised_pnl
-    if daily_pnl <= -limits.max_daily_loss:
-        reasons.append("Daily loss limit has been reached")
+    pnl_values = (context.daily_realised_pnl, context.daily_unrealised_pnl)
+    if not all(isfinite(value) for value in pnl_values):
+        reasons.append("Daily P&L state is invalid")
+        daily_pnl = 0.0
+    else:
+        daily_pnl = sum(pnl_values)
+        remaining_loss_budget = limits.max_daily_loss + daily_pnl
+        if remaining_loss_budget <= 0:
+            reasons.append("Daily loss limit has been reached")
+        elif isfinite(proposal.estimated_worst_case_loss) and proposal.estimated_worst_case_loss > remaining_loss_budget:
+            reasons.append("Proposed trade could breach the remaining daily loss budget")
 
     return RiskAssessment(approved=not reasons, reasons=tuple(reasons))

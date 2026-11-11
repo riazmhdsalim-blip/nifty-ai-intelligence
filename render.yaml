@@ -21,3 +21,7 @@ services:
         value: "08:40"
       - key: NIFTY_EVENT_DB
         value: /var/data/agent_events.sqlite3
+      - key: PAPER_TRADING_ENABLED
+        value: "true"
+      - key: PAPER_KILL_SWITCH
+        value: "false"

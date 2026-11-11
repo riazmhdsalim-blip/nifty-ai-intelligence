@@ -91,3 +91,31 @@ def test_candle_rows_are_sorted_and_duplicate_times_rejected():
     client = UpstoxCandleDataClient("test-token", session=duplicate)
     with pytest.raises(CandleDataError, match="duplicate"):
         client.get_intraday_candles("NSE_INDEX|Nifty 50", 5)
+
+
+def test_historical_daily_candle_v3_endpoint():
+    session = FakeSession(FakeResponse({"status": "success", "data": {"candles": [candle_row("2026-11-09T00:00:00+05:30")]}}))
+    client = UpstoxCandleDataClient("test-token", session=session)
+    candles = client.get_historical_daily_candles(
+        "NSE_INDEX|Nifty 50", date(2026, 11, 1), date(2026, 11, 11)
+    )
+    url = session.last_call[0][0]
+    assert "/v3/historical-candle/NSE_INDEX%7CNifty%2050/days/1/2026-11-11/2026-11-01" in url
+    assert candles[0].timestamp.tzinfo is not None
+
+
+def test_v3_15_minute_historical_window_over_one_month_is_rejected():
+    client = UpstoxCandleDataClient("test-token", session=FakeSession(FakeResponse({})))
+    with pytest.raises(ValueError, match="one month"):
+        client.get_historical_candles(
+            "NSE_INDEX|Nifty 50", 15, date(2026, 1, 1), date(2026, 2, 10)
+        )
+
+
+def test_generic_v3_history_accepts_custom_interval_ranges():
+    session = FakeSession(FakeResponse({"status": "success", "data": {"candles": []}}))
+    client = UpstoxCandleDataClient("test-token", session=session)
+    assert client.get_historical_data(
+        "NSE_INDEX|Nifty 50", "minutes", 30, date(2026, 1, 1), date(2026, 3, 1)
+    ) == ()
+    assert "/minutes/30/" in session.last_call[0][0]

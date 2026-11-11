@@ -47,7 +47,7 @@ def decode_packet(packet: bytes, *, key_by_exchange_id: Mapping[tuple[int, str],
         raise DhanFeedError("Dhan packet length does not match its header")
 
     if code == 2:  # Ticker: LTP, last traded epoch seconds
-        if len(packet) < 17:
+        if len(packet) < 16:
             raise DhanFeedError("Truncated Dhan ticker packet")
         ltp = struct.unpack_from("<f", packet, 8)[0]
         ltt = struct.unpack_from("<I", packet, 12)[0]
@@ -60,7 +60,7 @@ def decode_packet(packet: bytes, *, key_by_exchange_id: Mapping[tuple[int, str],
         return {"key": key, "previous_close": previous_close, "kind": "previous_close"}
 
     if code in (4, 8):  # Quote or full packet
-        minimum = 51 if code == 4 else 163
+        minimum = 50 if code == 4 else 163
         if len(packet) < minimum:
             raise DhanFeedError("Truncated Dhan quote/full packet")
         ltp = struct.unpack_from("<f", packet, 8)[0]
@@ -123,7 +123,7 @@ class DhanV2WebSocket:
                     size = struct.unpack_from("<H", raw, pos + 1)[0]
                     if size < 8 or pos + size > len(raw):
                         # Some feed packet headers carry payload length rather than total length.
-                        size = {2: 17, 6: 16, 4: 51, 8: 163}.get(raw[pos], 0)
+                        size = {1: 20, 2: 16, 6: 16, 4: 50, 8: 163}.get(raw[pos], 0)
                     if not size or pos + size > len(raw):
                         raise DhanFeedError("Cannot determine Dhan packet boundary")
                     decoded = decode_packet(raw[pos:pos + size], key_by_exchange_id=by_id)

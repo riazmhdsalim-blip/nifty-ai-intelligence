@@ -37,7 +37,9 @@ def test_quote_client_uses_read_only_v3_endpoint_and_bearer_token():
     result = client.get_full_market_quotes(["NSE_INDEX|Nifty 50"])
     assert "NSE_INDEX|Nifty 50" in result
     args, kwargs = session.last_call
-    assert args[0].endswith("/v3/market-quote/quotes")
+    assert args[0].startswith("https://api.upstox.com/v3/market-quote/quotes?instrument_key=")
+    assert "NSE_INDEX%7CNifty%2050" in args[0]
+    assert kwargs["headers"]["Content-Type"] == "application/json"
     assert kwargs["headers"]["Authorization"] == "Bearer test-token"
 
 

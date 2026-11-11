@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
-from math import isfinite
+from math import ceil, floor, isfinite
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from zoneinfo import ZoneInfo
@@ -66,8 +66,8 @@ class PaperSettings:
             "current_month", "next_month", "far_month",
         }:
             raise ValueError("unsupported paper expiry selector")
-        if self.lots_per_trade < 1 or self.max_quantity < 1 or self.max_open_positions < 1:
-            raise ValueError("paper quantity and position limits must be positive")
+        if self.lots_per_trade < 1 or self.max_quantity < 1 or self.max_open_positions != 1:
+            raise ValueError("paper mode currently supports one open position and positive lot/quantity limits")
         if self.max_trades_per_day < 1 or self.max_holding_minutes < 1:
             raise ValueError("paper trade/day and holding limits must be positive")
         monetary = (self.max_premium_per_unit, self.max_order_value, self.max_daily_loss)
@@ -77,6 +77,10 @@ class PaperSettings:
             raise ValueError("paper delta range is invalid")
         if self.min_open_interest < 0 or self.min_volume < 0 or self.min_top_level_quantity < 0:
             raise ValueError("paper liquidity limits cannot be negative")
+        if self.quote_max_age_seconds <= 0 or self.management_interval_seconds <= 0:
+            raise ValueError("paper quote age and management interval must be positive")
+        if self.reentry_cooldown_minutes < 0:
+            raise ValueError("paper re-entry cooldown cannot be negative")
         if not 0 < self.max_spread_pct <= 100:
             raise ValueError("max_spread_pct must be between 0 and 100")
         if not 0 < self.stop_loss_pct < 100 or self.take_profit_pct <= 0:
@@ -289,7 +293,8 @@ class PaperTradingEngine:
                 continue
             if quote.volume < self.settings.min_volume or quote.open_interest < self.settings.min_open_interest:
                 continue
-            if min(quote.bid_quantity, quote.ask_quantity) < self.settings.min_top_level_quantity:
+            required_depth = max(self.settings.min_top_level_quantity, contract.lot_size * self.settings.lots_per_trade)
+            if min(quote.bid_quantity, quote.ask_quantity) < required_depth:
                 continue
             if quote.bid_price <= 0 or quote.ask_price < quote.bid_price:
                 continue
@@ -377,11 +382,16 @@ class PaperTradingEngine:
         entries = self._daily_entries(local_date)
         if len(entries) >= self.settings.max_trades_per_day:
             return self._reject(snapshot, decision, "Maximum paper trades per day reached")
-        if entries:
-            latest = max(
-                datetime.fromisoformat(item["opened_at"])
-                for item in entries
-            )
+        recent_activity = [
+            datetime.fromisoformat(item["opened_at"]) for item in entries
+        ] + [
+            datetime.fromisoformat(event.payload["closed_at"])
+            for event in self._events()
+            if event.event_type == "paper_position_closed"
+            and event.payload.get("local_date") == local_date.isoformat()
+        ]
+        if recent_activity:
+            latest = max(recent_activity)
             if (now - latest).total_seconds() < self.settings.reentry_cooldown_minutes * 60:
                 return self._reject(snapshot, decision, "Paper re-entry cooldown is active")
 
@@ -392,11 +402,16 @@ class PaperTradingEngine:
         spot_mismatch = abs(chain.underlying_spot_price - snapshot.index_quote.last_price) / snapshot.index_quote.last_price * 100
         if spot_mismatch > self.settings.max_underlying_mismatch_pct:
             return self._reject(snapshot, decision, "Option-chain NIFTY spot does not agree with the Judge snapshot")
+        if self.options is None or self.options.get_market_status("NSE") != "NORMAL_OPEN":
+            return self._reject(snapshot, decision, "NSE market closed before simulated entry")
         selected = self._select_contract(decision, contracts, chain, now)
         contract = selected.contract
         quote = selected.quote
         quantity = contract.lot_size * self.settings.lots_per_trade
-        entry_price = quote.ask_price * (1 + self.settings.slippage_bps / 10000)
+        if contract.freeze_quantity and quantity > contract.freeze_quantity:
+            return self._reject(snapshot, decision, "Simulated quantity exceeds the contract freeze limit")
+        raw_entry = quote.ask_price * (1 + self.settings.slippage_bps / 10000)
+        entry_price = ceil(raw_entry / contract.tick_size) * contract.tick_size
         stop_price = entry_price * (1 - self.settings.stop_loss_pct / 100)
         target_price = entry_price * (1 + self.settings.take_profit_pct / 100)
         order_value = quantity * entry_price
@@ -437,6 +452,7 @@ class PaperTradingEngine:
             "option_type": contract.option_type,
             "strike_price": contract.strike_price,
             "lot_size": contract.lot_size,
+            "tick_size": contract.tick_size,
             "lots": self.settings.lots_per_trade,
             "quantity": quantity,
             "entry_ask": quote.ask_price,
@@ -570,7 +586,10 @@ class PaperTradingEngine:
             if not exit_reason:
                 continue
 
-            exit_price = bid * (1 - self.settings.slippage_bps / 10000)
+            tick_size = float(position.get("tick_size", 0.05))
+            exit_price = floor((bid * (1 - self.settings.slippage_bps / 10000)) / tick_size) * tick_size
+            if exit_price <= 0:
+                continue
             realised_pnl = (exit_price - entry) * quantity
             self._append(
                 "paper_position_closed",
@@ -584,7 +603,7 @@ class PaperTradingEngine:
                     "exit_slippage_bps": self.settings.slippage_bps,
                     "quantity": quantity,
                     "entry_fill_price": entry,
-                    "realised_pnl": realised_pnl,
+                    "realised_pnl": round(realised_pnl, 2),
                     "realised_return_pct": (exit_price / entry - 1) * 100,
                     "status": "CLOSED",
                     "mode": "PAPER_ONLY",

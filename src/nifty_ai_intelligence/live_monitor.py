@@ -15,6 +15,7 @@ from .decision_pipeline import decision_to_payload, evaluate_snapshot, report_to
 from .instruments import resolve_nifty50_instruments
 from .live_snapshot import LiveFeedSnapshotBuilder
 from .models import MarketSnapshot
+from .monitor_helpers import _paper_position_supervisor, _snapshot_payload
 from .options import UpstoxOptionsClient
 from .paper_trading import PaperSettings, PaperTradingEngine
 from .validation import validate_snapshot
@@ -23,54 +24,6 @@ from .websocket_feed import UpstoxV3WebSocket, stream_with_reconnect
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
 FEED_JOURNAL_INTERVAL_SECONDS = 60
 JUDGE_EVALUATION_INTERVAL_SECONDS = 30
-
-
-def _snapshot_payload(snapshot: MarketSnapshot) -> dict:
-    def quote_payload(quote):
-        return {
-            "instrument_key": quote.instrument_key,
-            "last_price": quote.last_price,
-            "previous_close": quote.previous_close,
-            "volume": quote.volume,
-            "observed_at": quote.observed_at.isoformat(),
-        }
-
-    return {
-        "snapshot_id": snapshot.snapshot_id,
-        "created_at": snapshot.created_at.isoformat(),
-        "market": snapshot.market,
-        "index_quote": quote_payload(snapshot.index_quote),
-        "india_vix": snapshot.india_vix,
-        "constituent_quotes": [quote_payload(q) for q in snapshot.constituent_quotes],
-        "required_data_complete": snapshot.required_data_complete,
-        "data_quality_notes": list(snapshot.data_quality_notes),
-    }
-
-
-async def _paper_position_supervisor(engine: PaperTradingEngine) -> None:
-    """Monitor existing paper positions independently of live constituent snapshot health."""
-    while True:
-        try:
-            outcomes = await asyncio.to_thread(
-                engine.manage_open_positions,
-                now=datetime.now(timezone.utc),
-            )
-            for outcome in outcomes:
-                if outcome.action in {"closed", "monitor_error"}:
-                    print(
-                        f"{datetime.now(INDIA_TZ).isoformat()} | PAPER POSITION | "
-                        f"{outcome.action.upper()} | {outcome.reason} | "
-                        f"position={outcome.position_id or '-'} | "
-                        f"pnl={outcome.pnl if outcome.pnl is not None else '-'}"
-                    )
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            print(
-                f"{datetime.now(INDIA_TZ).isoformat()} | PAPER POSITION MONITOR ERROR | "
-                f"{type(exc).__name__}"
-            )
-        await asyncio.sleep(engine.settings.management_interval_seconds)
 
 
 async def run(*, access_token: str | None = None, database_path: str | None = None) -> None:

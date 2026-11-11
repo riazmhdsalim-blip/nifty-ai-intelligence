@@ -16,44 +16,68 @@ A read-only NIFTY 50 market-intelligence system with three independent roles:
 
 ## Architecture
 ```
-Upstox market data
-       |
-Data ingestion and normalization
-       |
-Validation and freshness gates
-       |
-Immutable shared Market Snapshot
-       |                  |
-   Bull Agent          Bear Agent
-       |                  |
-       +--------+---------+
-                |
-            Judge Agent
-                |
-       BUY CALL / BUY PUT / WAIT
-                |
-       Read-only dashboard
+Official NIFTY 50 constituent list + Upstox instrument master
+                         |
+                  Instrument resolver
+                         |
+              Upstox Full Market Quotes V3
+                         |
+              Snapshot builder and gates
+                         |
+              Immutable shared snapshot
+                    |         |
+                 Bull       Bear
+                    |         |
+                    +----+----+
+                         |
+                       Judge
+                         |
+              BUY CALL / BUY PUT / WAIT
+                         |
+                Read-only dashboard
 ```
 
-## Build sequence
-1. Data contracts and validation.
-2. Upstox read-only market-data adapter.
-3. NIFTY 50 snapshot builder and constituent coverage.
-4. Bull and Bear structured analysis.
-5. Judge protocol and mandatory WAIT gates.
-6. Dashboard, integration tests, and simulation evaluation.
+## Implemented so far
+- Shared market snapshot and agent report data contracts.
+- Fail-closed snapshot freshness and completeness checks.
+- Deterministic Judge safety gates.
+- Upstox read-only Full Market Quotes V3 client.
+- NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
+- One-shot snapshot collection command.
+- Unit tests and GitHub Actions test workflow.
 
-## Current status
-Initial software scaffold and safety gates are being established. The Upstox live connection and AI agents are **not yet implemented**. This repository does not produce live market verdicts yet.
+## Not yet implemented
+- Live WebSocket stream and Protobuf decoder.
+- Historical 1-minute, 5-minute and 15-minute candle ingestion.
+- Index-weight contribution calculations.
+- Bull and Bear LLM agents.
+- Dashboard and end-to-end market-session testing.
 
 ## Local setup
 Python 3.11+ recommended.
+
 ```bash
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
+# Windows:
+.venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
+
 pip install -e ".[dev]"
 pytest
 ```
 
-Use a local untracked `.env` file for credentials. Never commit secrets. Existing public projects may inform architecture, but their order-execution code is not imported into this read-only system.
+Set `UPSTOX_ACCESS_TOKEN` in your local environment. Never paste it into chat or commit it to GitHub. Then run:
+
+```bash
+python -m nifty_ai_intelligence.collect_once
+```
+
+The command writes a local `snapshot_check.json` and exits with a non-zero status if required data is incomplete or fails freshness checks. It does not place orders.
+
+## Data sources
+- Upstox Full Market Quotes V3 for quotes.
+- Upstox's official instrument master for instrument keys.
+- NSE Indices' published NIFTY 50 constituent CSV for current index membership.
+
+The first live run still needs a valid Upstox access token in the user's local environment. The collector has not yet been authenticated or tested against a live market session.

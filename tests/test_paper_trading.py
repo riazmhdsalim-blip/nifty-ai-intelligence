@@ -143,11 +143,7 @@ def test_paper_engine_uses_bid_for_exit_and_persists_realised_pnl(tmp_path):
 
     later = NOW + timedelta(seconds=6)
     options.chain = make_chain(later, call_bid=140.0, call_ask=140.10)
-    result = engine.process_snapshot(
-        make_snapshot("next-snapshot", later),
-        JudgeDecision(Verdict.WAIT, "next-snapshot", "Wait"),
-        now=later,
-    )[0]
+    result = engine.manage_open_positions(now=later)[0]
 
     assert result.action == "closed"
     assert result.pnl is not None and result.pnl > 0
@@ -197,11 +193,7 @@ def test_paper_engine_never_reuses_same_snapshot_after_entry_and_exit(tmp_path):
 
     later = NOW + timedelta(seconds=6)
     options.chain = make_chain(later, call_bid=140.0, call_ask=140.10)
-    engine.process_snapshot(
-        make_snapshot("new-snap", later),
-        JudgeDecision(Verdict.WAIT, "new-snap", "Wait"),
-        now=later,
-    )
+    engine.manage_open_positions(now=later)
     result = engine.process_snapshot(snapshot, decision, now=later + timedelta(seconds=10))[0]
     assert result.action == "duplicate"
     assert engine.status()["entries_today"] == 1
@@ -251,3 +243,38 @@ def test_contract_that_fails_displayed_depth_filter_is_rejected(tmp_path):
     assert result.action == "rejected"
     assert "depth" in result.reason.lower()
     assert engine.status()["open_position_count"] == 0
+
+
+def test_open_paper_position_monitor_runs_without_a_new_valid_judge_signal(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+    assert engine.process_snapshot(snapshot, decision, now=NOW)[0].action == "opened"
+
+    later = NOW + timedelta(seconds=6)
+    options.chain = make_chain(later, call_bid=140.0, call_ask=140.10)
+    outcomes = engine.manage_open_positions(now=later)
+
+    assert outcomes[0].action == "closed"
+    assert engine.status()["open_position_count"] == 0
+
+
+def test_judge_snapshot_processing_does_not_poll_or_manage_existing_position(tmp_path):
+    store = SQLiteEventStore(tmp_path / "paper.sqlite3")
+    options = FakeOptions()
+    engine = PaperTradingEngine(store, options, settings=settings())
+    snapshot = make_snapshot()
+    decision = JudgeDecision(Verdict.BUY_CALL, snapshot.snapshot_id, "Bull case accepted", confidence=90)
+    assert engine.process_snapshot(snapshot, decision, now=NOW)[0].action == "opened"
+    chain_calls = options.chain_calls
+
+    later = NOW + timedelta(seconds=6)
+    result = engine.process_snapshot(
+        make_snapshot("new-hold-snapshot", later),
+        JudgeDecision(Verdict.WAIT, "new-hold-snapshot", "Wait"),
+        now=later,
+    )[0]
+    assert result.action == "holding"
+    assert options.chain_calls == chain_calls

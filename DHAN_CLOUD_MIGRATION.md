@@ -51,8 +51,8 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Implement and test Dhan binary WebSocket decoder and normalized feed adapter (sanitized fixtures; live feed validation still pending).
 - [x] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic (fixture compatibility test for all 52 instruments).
 - [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
-- [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery.
-- [ ] Run CI and fixture-based tests; verify zero broker order calls.
+- [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery (blocked on account-level runtime and durable-storage verification).
+- [x] Run CI and fixture-based tests; latest current-head CI passed 151 tests and Docker build. Static scope confirms no broker order calls in the Dhan adapters.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
 - [ ] Run paper trading only; real-money execution remains disabled and outside this migration.
 

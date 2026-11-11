@@ -34,6 +34,22 @@ The following points are confirmed by Dhan's current support documentation and a
 
 Sources: Dhan Support — Python runtime, uploads, token/global variables, scheduling, logs, external databases and Cloud purpose. See the official links in the migration plan below.
 
+## Runtime lifecycle assessment (public documentation)
+
+The current Dhan Cloud developer portal provides a concrete example of a managed Python strategy run:
+
+- The example runtime is shown as 1 vCPU and 2 GB RAM.
+- The example schedule repeats on weekdays, starts at 09:20 IST and auto-stops at 15:30 IST.
+- The example run duration is displayed as 6 hours 10 minutes.
+- The portal describes live logs beside the running code and retained run history.
+- Dhan's Live Market Feed documentation describes WebSocket as a persistent connection, and the Cloud portal advertises live-feed support. This supports the technical shape of a market-session process that opens a WebSocket and runs until the scheduled stop.
+
+Important qualification: the 6h10m display is a portal example, not a published universal maximum-runtime SLA. Public documentation does not establish exact per-account runtime ceilings, forced termination/retry semantics, process restart guarantees, or persistence of local files between scheduled runs. Those remain workspace/support verification items.
+
+**Architecture consequence:** do not convert the live feed into periodic short scheduled polling. That would risk losing tick continuity and freshness. The candidate Cloud design is one managed session process for the market day, with a persistent WebSocket and the existing strict aligned 15-minute collector. However, paper-position/event state must live in an explicitly selected external durable database; local SQLite/WAL is not accepted as Cloud persistence until Dhan confirms filesystem durability and restart tests prove it. The FastAPI dashboard remains a separate service because Dhan Cloud is strategy execution hosting, not general-purpose app hosting.
+
+No Cloud deployment, account activation, subscription, database, credential or payment is being created by this assessment.
+
 ## Known blockers before Dhan Cloud paper deployment
 
 1. Account-level runtime contract: confirm the actual execution-duration limit, restart behaviour, writable filesystem persistence, global-variable availability and any account-specific limits in the logged-in Dhan Cloud workspace. Public docs confirm Python 3.11, ZIP/multi-file uploads, scheduled runs and dashboard logs, but do not settle these account-level details.

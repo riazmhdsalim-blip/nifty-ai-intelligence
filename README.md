@@ -1,46 +1,55 @@
 # NIFTY AI Intelligence
 
-A read-only NIFTY 50 market-intelligence system with three independent roles:
+An autonomous NIFTY 50 trading-agent foundation, built in independently testable stages. The intended live decision chain is:
 
 - **Bull Agent** builds the strongest evidence-based bullish case.
 - **Bear Agent** independently challenges it and builds the bearish case.
-- **Judge Agent** verifies both reports against the exact same market snapshot and returns **BUY CALL**, **BUY PUT**, or **WAIT**.
+- **Judge Agent** evaluates both against the exact same immutable market snapshot and returns **BUY CALL**, **BUY PUT**, or **WAIT**.
+- **Independent Risk Engine** can veto any directional Judge verdict.
+- **Execution and position-management services** will only be added after the data, risk, and paper-trading stages are verified and separately authorised.
 
 ## Safety and scope
-- Initial system is **read-only**. No order placement, modification, or cancellation.
+- Current repository remains **read-only**. No order placement, modification, or cancellation is implemented.
+- The risk module is a pre-trade permission gate only; it is not a broker adapter and does not execute orders.
 - No broker execution module is included.
 - Never commit API keys, access tokens, OAuth codes, passwords, or account data.
 - Missing, stale, inconsistent, or incomplete required data must force **WAIT**.
 - Bull and Bear receive the same immutable, timestamped snapshot.
-- A directional NIFTY view alone does not establish that an option trade is suitable; premium, liquidity, volatility, and risk checks are separate.
+- A directional NIFTY view alone does not establish that an option trade is suitable; contract identity, premium, liquidity, volatility, and risk checks are separate.
+- At the eventual authorised live stage, the Judge will make trade-direction decisions without per-trade manual approval. The risk engine retains independent veto authority and emergency shutdown must override all agents.
 
 ## Architecture
 ```
-Official NIFTY 50 constituent list + Upstox instrument master
+Official NIFTY constituents + Upstox instrument master
                          |
-                  Instrument resolver
+              Quote / candle ingestion
                          |
-              Upstox Full Market Quotes V3
+           Validation + immutable snapshot
                          |
-              Snapshot builder and gates
-                         |
-              Immutable shared snapshot
-                    |         |
-                 Bull       Bear
-                    |         |
-                    +----+----+
+                  +------+------+
+                  |             |
+                Bull           Bear
+                  |             |
+                  +------+------+
                          |
                        Judge
                          |
               BUY CALL / BUY PUT / WAIT
                          |
-                Read-only dashboard
+               Contract suitability
+                         |
+              Independent Risk Engine
+                         |
+              Execution (future stage)
+                         |
+          Position management + audit log
 ```
 
 ## Implemented so far
 - Shared market snapshot and agent report data contracts.
 - Fail-closed snapshot freshness and completeness checks.
 - Deterministic Judge safety gates.
+- Independent pre-trade risk gate: Judge verdict/side matching, data health, broker health, market session, kill switch, position count, quantity, premium, order value, protective stop, estimated loss, and daily loss.
 - Upstox read-only Full Market Quotes V3 client.
 - Upstox V3 historical and intraday candle client for 1-, 5-, and 15-minute intervals, with timezone/OHLC validation.
 - NIFTY 50 constituent CSV loader and Upstox NSE equity instrument-master resolver.
@@ -53,8 +62,9 @@ Official NIFTY 50 constituent list + Upstox instrument master
 - Integration of WebSocket ticks into the shared snapshot builder and session state.
 - Multi-instrument candle collection/orchestration and session-level storage.
 - Verified official index weights for true weighted constituent contribution calculations.
-- Index-weight contribution calculations.
-- Bull and Bear LLM agents.
+- Bull and Bear LLM agents and an independent evidence-grounded Judge.
+- Broker contract discovery and option-chain suitability checks.
+- Persistent trade state, execution adapter, order reconciliation, stop/target management, restart recovery, alerts, and emergency controls.
 - Dashboard and end-to-end market-session testing.
 
 ## Local setup

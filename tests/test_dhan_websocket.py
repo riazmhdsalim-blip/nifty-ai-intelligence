@@ -24,7 +24,7 @@ def test_truncated_packet_fails_closed():
 
 def test_decode_quote_packet():
     header = struct.pack("<BHBI", 4, 50, 1, 12345)
-    payload = struct.pack("<fHIfIIIIII", 22500.5, 25, 1730000000, 22490.0, 100000, 2500, 3000, 22000.0, 0.0, 22600.0)
+    payload = struct.pack("<fHIfIIIffff", 22500.5, 25, 1730000000, 22490.0, 100000, 2500, 3000, 22000.0, 0.0, 22600.0, 21900.0)
     # Packet fixture is intentionally only the documented quote fields used by the decoder.
     packet = header + payload
     decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})

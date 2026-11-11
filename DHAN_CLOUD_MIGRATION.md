@@ -65,6 +65,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [ ] Confirm account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, exact runtime variables and current Cloud compute pricing in the user's workspace or with Dhan support. The current UI shows 100 free credits and 0 used, but no hourly estimator was found.
 - [ ] Verify an authoritative NSE market-status/holiday source; Dhan options adapter currently returns UNKNOWN and correctly blocks entries.
 - [x] Add a fail-closed REST OHLC snapshot adapter for NIFTY and India VIX and keep undocumented WebSocket Index Packet code 1 out of the subscription set; fixture tests cover parsing, missing fields and quote-age integration. Live IDX_I endpoint behaviour is still pending account validation.
+- [x] Probe the authenticated NIFTY/India VIX REST quote endpoint at monitor startup so an after-hours smoke test is not dependent on receiving new equity WebSocket ticks. After-hours quotes do not validate current-session freshness.
 - [x] Implement and test Dhan instrument master resolver (fixture-based; live master validation still pending).
 - [x] Implement and test Dhan binary WebSocket decoder and normalized feed adapter (sanitized fixtures; live feed validation still pending).
 - [x] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic (fixture compatibility test for all 52 instruments).
@@ -72,7 +73,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
 - [x] Add Dhan Cloud upload entrypoint (`main.py`) with account global-variable injection, `requirements.txt`, and a fail-closed initial paper kill switch.
 - [ ] Select and implement a durable event-store adapter; validate process termination/restart and open-position recovery against it before enabling paper entries.
-- [x] Run CI and fixture-based tests; branch head `35b60d3ae8524b1d748fa5966af5f52e3c2f781c` passed GitHub Actions run [#209](https://github.com/riazmhdsalim-blip/nifty-ai-intelligence/actions/runs/43018318020): 179 tests passed and Docker image build succeeded. Static scope confirms no broker order calls in the Dhan adapters.
+- [x] Run CI and fixture-based tests; code commit `bf26617966cfe54d3547bb7bc5b522ac7dfd8c7f` passed GitHub Actions run [#212](https://github.com/riazmhdsalim-blip/nifty-ai-intelligence/actions/runs/43024692994): 179 tests passed and Docker image build succeeded. The monitor probes Dhan REST index quotes at startup before waiting for WebSocket messages. Static scope confirms no broker order calls in the Dhan adapters.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
 - [ ] Run paper trading only; real-money execution remains disabled and outside this migration.
 

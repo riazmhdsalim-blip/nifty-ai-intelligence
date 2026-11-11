@@ -42,3 +42,51 @@ def test_nifty_contract_resolver_rejects_empty_underlying_non_nifty_symbol():
         assert "No NIFTY option contracts" in str(exc)
     else:
         raise AssertionError("Non-NIFTY contract must not be returned")
+
+
+def test_resolve_nifty50_uses_exact_index_aliases_and_all_50_equities():
+    import csv
+    import io
+
+    from nifty_ai_intelligence.dhan_instruments import resolve_nifty50_instruments
+
+    symbols = [f"STOCK{i:02d}" for i in range(50)]
+    constituent_csv = "Symbol\\n" + "\\n".join(symbols) + "\\n"
+    fields = [
+        "SEM_EXM_EXCH_ID", "SEM_SEGMENT", "SEM_SMST_SECURITY_ID",
+        "SEM_INSTRUMENT_NAME", "SEM_CUSTOM_SYMBOL", "SM_SYMBOL_NAME",
+    ]
+    rows = [
+        ["NSE", "I", "13", "INDEX", "NIFTY 50", "NIFTY"],
+        ["NSE", "I", "21", "INDEX", "INDIA VIX", "INDIA VIX"],
+        ["NSE", "I", "25", "INDEX", "NIFTY BANK", "BANK NIFTY"],
+        ["NSE", "I", "27", "INDEX", "FINNIFTY", "FINNIFTY"],
+    ]
+    rows.extend(["NSE", "E", str(1000 + i), "EQUITY", symbol, symbol] for i, symbol in enumerate(symbols))
+    master_buffer = io.StringIO()
+    writer = csv.writer(master_buffer)
+    writer.writerow(fields)
+    writer.writerows(rows)
+
+    class Response:
+        def __init__(self, text):
+            self.content = text.encode("utf-8")
+
+        def raise_for_status(self):
+            return None
+
+    class Session:
+        def __init__(self):
+            self.responses = [Response(master_buffer.getvalue()), Response(constituent_csv)]
+
+        def get(self, *args, **kwargs):
+            return self.responses.pop(0)
+
+    resolved = resolve_nifty50_instruments(
+        Session(), master_url="https://test/master.csv", constituents_url="https://test/nifty.csv"
+    )
+    assert resolved.index_key == "IDX_I|13"
+    assert resolved.vix_key == "IDX_I|21"
+    assert len(resolved.constituent_keys) == 50
+    assert len(set(resolved.constituent_keys)) == 50
+    assert resolved.symbols == tuple(sorted(symbols))

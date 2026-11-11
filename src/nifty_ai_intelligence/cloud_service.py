@@ -9,7 +9,7 @@ import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, time as clock_time, timedelta, timezone
+from datetime import date, datetime, time as clock_time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -20,6 +20,7 @@ from .cloud_auth import ApprovedToken, TokenApprovalError, request_token_approva
 from .event_store import SQLiteEventStore
 from .live_monitor import run as run_live_monitor
 from .fifteen_minute_monitor import run_fifteen_minute_monitor
+from .cloud_backtest import run_cloud_historical_backtest
 
 LOGGER = logging.getLogger("nifty_ai_intelligence.cloud")
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
@@ -42,6 +43,8 @@ class CloudRuntime:
         self.token: ApprovedToken | None = None
         self.monitor_task: asyncio.Task[None] | None = None
         self.scheduler_task: asyncio.Task[None] | None = None
+        self.backtest_task: asyncio.Task[None] | None = None
+        self.backtest_state: dict[str, Any] = {"status": "idle"}
         self.request_time = _configured_request_time()
         self._stopping = False
 
@@ -191,6 +194,71 @@ class CloudRuntime:
             if self.token is token:
                 self.token = None
 
+    async def _run_backtest(self, run_id: str, start_date: date, end_date: date) -> None:
+        def update_state(value: dict[str, Any]) -> None:
+            self.backtest_state = value
+
+        correlation_id = f"historical-backtest-{run_id}"
+        self.store.append(
+            "historical_backtest_started",
+            correlation_id,
+            {
+                "run_id": run_id,
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "started_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        try:
+            result = await run_cloud_historical_backtest(
+                access_token=self.token.access_token if self.token else "",
+                database_path=self.database_path,
+                start_date=start_date,
+                end_date=end_date,
+                run_id=run_id,
+                progress_callback=update_state,
+            )
+            self.backtest_state = {
+                "status": "completed",
+                "run_id": run_id,
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "result": result,
+            }
+        except asyncio.CancelledError:
+            self.backtest_state = {"status": "cancelled", "run_id": run_id}
+            raise
+        except Exception as exc:
+            self.store.append(
+                "historical_backtest_failed",
+                correlation_id,
+                {
+                    "run_id": run_id,
+                    "failed_at": datetime.now(timezone.utc).isoformat(),
+                    "error_type": type(exc).__name__,
+                },
+            )
+            self.backtest_state = {
+                "status": "failed",
+                "run_id": run_id,
+                "error": "Historical download or backtest failed. Check the cloud event journal.",
+                "error_type": type(exc).__name__,
+            }
+
+    def start_backtest(self, start_date: date, end_date: date) -> str:
+        if self.token is None or self.token.expires_at <= datetime.now(timezone.utc):
+            raise RuntimeError("A valid Upstox approval token is not active")
+        if self.backtest_task and not self.backtest_task.done():
+            raise RuntimeError("A historical backtest is already running")
+        run_id = str(uuid4())
+        self.backtest_state = {
+            "status": "queued",
+            "run_id": run_id,
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+        }
+        self.backtest_task = asyncio.create_task(self._run_backtest(run_id, start_date, end_date))
+        return run_id
+
     def status(self) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         token_valid = self.token is not None and self.token.expires_at > now
@@ -202,6 +270,7 @@ class CloudRuntime:
             "monitor_task_running": feed_running,
             "token_expires_at": self.token.expires_at.isoformat() if token_valid else None,
             "orders_enabled": False,
+            "historical_backtest": {key: value for key, value in self.backtest_state.items() if key != "result"},
         }
 
     async def start(self) -> None:
@@ -210,7 +279,7 @@ class CloudRuntime:
 
     async def stop(self) -> None:
         self._stopping = True
-        for task in (self.scheduler_task, self.monitor_task):
+        for task in (self.scheduler_task, self.monitor_task, self.backtest_task):
             if task and not task.done():
                 task.cancel()
                 try:
@@ -246,6 +315,49 @@ async def health() -> dict[str, Any]:
 async def readiness(request: Request) -> dict[str, Any]:
     runtime: CloudRuntime = request.app.state.runtime
     return runtime.status()
+
+
+
+@app.post("/admin/backtest", status_code=202)
+async def start_historical_backtest(request: Request) -> dict[str, str]:
+    configured_secret = os.getenv("UPSTOX_WEBHOOK_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-admin-secret", "")
+    if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
+        raise HTTPException(status_code=404, detail="Not found")
+    runtime: CloudRuntime = request.app.state.runtime
+    if runtime.token is None or runtime.token.expires_at <= datetime.now(timezone.utc) + timedelta(minutes=30):
+        raise HTTPException(status_code=409, detail="A valid Upstox approval token with at least 30 minutes remaining is required")
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+        start_date = date.fromisoformat(str(payload.get("start_date", "")))
+        end_date = date.fromisoformat(str(payload.get("end_date", "")))
+        if start_date < date(2022, 1, 1):
+            raise ValueError("Upstox 15-minute historical candles are documented from January 2022")
+        if start_date > end_date:
+            raise ValueError("start_date must be on or before end_date")
+        if (end_date - start_date).days > 30:
+            raise ValueError("One backtest request can cover at most 31 calendar days")
+        if end_date > datetime.now(INDIA_TZ).date():
+            raise ValueError("end_date cannot be in the future")
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid dates or unsupported historical date range") from None
+
+    try:
+        run_id = runtime.start_backtest(start_date, end_date)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return {"status": "accepted", "run_id": run_id, "orders_enabled": "false"}
+
+
+@app.get("/admin/backtest/status")
+async def historical_backtest_status(request: Request) -> dict[str, Any]:
+    configured_secret = os.getenv("UPSTOX_WEBHOOK_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-admin-secret", "")
+    if not configured_secret or not hmac.compare_digest(supplied_secret, configured_secret):
+        raise HTTPException(status_code=404, detail="Not found")
+    return request.app.state.runtime.backtest_state
 
 
 @app.post("/upstox/notifier/{webhook_secret}")

@@ -2,17 +2,17 @@
 
 An independently testable NIFTY 50 autonomous-agent foundation.
 
-The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> contract suitability -> independent Risk Engine -> (future) order execution -> (future) position management**.
+The implemented decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> option contract suitability -> independent Risk Engine -> paper order -> paper position management**. Live broker order execution is a separate, disabled future stage.
 
 ## Safety and scope
 
-- The repository is currently **read-only**. No broker order placement, modification, or cancellation is implemented.
-- The Judge will eventually choose BUY CALL, BUY PUT, or WAIT from both independent cases using the same immutable, timestamped market snapshot.
+- The market-data connector is read-only. Automated simulated paper orders and positions are implemented; no broker order placement, modification, or cancellation is enabled.
+- The Judge chooses BUY CALL, BUY PUT, or WAIT from both independent cases using the same immutable, timestamped market snapshot.
 - The independent Risk Engine can veto any directional decision.
 - Missing, stale, inconsistent, or incomplete required data must force WAIT.
 - A directional NIFTY view alone does not establish that an option contract is suitable.
 - Never commit API keys, API secrets, access tokens, OAuth codes, passwords, or account data.
-- At the eventual authorised live stage, the Judge will make trade-direction decisions without per-trade manual approval. The Risk Engine and emergency shutdown retain independent veto authority.
+- Paper trading runs automatically from each validated Judge decision. The Risk Engine and persistent paper kill switch retain independent veto authority.
 
 ## Implemented
 
@@ -51,7 +51,7 @@ The intended decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> cont
 
 The first Bull/Bear implementation is a transparent rule-based baseline, not a language-model agent. It uses these initial defaults: NIFTY move of at least 0.10% from previous close, equal-weight average stock move of at least 0.05% in the same direction, and at least 60% of the 50 constituents advancing or declining. The Judge's initial rule-strength gate is 65/100. The score is **not a probability, expected return, or win-rate estimate**. These thresholds are engineering defaults only; historical validation and paper-trading calibration are required before they can be treated as decision rules.
 
-This first version analyses current quotes against previous close and requires confirmation from a completed, timestamp-aligned 15-minute candle across the NIFTY index and all 50 constituents. It does not yet use broader intraday market structure, option-chain data, Greeks, volatility surfaces, liquidity, or event/news context. A BUY CALL/BUY PUT output is a directional research verdict only, not an order instruction.
+The Bull/Bear direction agents analyse current quotes against previous close and require confirmation from a completed, timestamp-aligned 15-minute candle across NIFTY and all 50 constituents. Option suitability is handled separately by the paper layer using option-chain data, Greeks, displayed depth and liquidity filters. Broader intraday structure, volatility-surface modelling, event/news context, and historically validated option-selection rules are not yet implemented. A BUY CALL/BUY PUT output remains a research verdict until the paper risk gate accepts a specific contract.
 
 ## Historical backtesting: method and limits
 
@@ -89,6 +89,27 @@ The webhook secret is part of the URL. Keep it private. The service validates th
 
 **No Render service has been created, no credentials have been added, and no money has been spent.** Render's current published compute price for the selected Starter tier is $7/month; a 1 GB persistent disk adds $0.25/month, before taxes or excess bandwidth. Review the current billable amount before deployment.
 
+## Automated paper trading
+
+Paper mode is enabled by default in the prepared cloud configuration. It is a simulator, not a broker connection:
+
+- BUY CALL/BUY PUT is mapped to an option of the matching type and expiry. Candidate contracts must have absolute delta 0.55–0.75, sufficient displayed bid/ask depth, minimum volume/OI, and spread no wider than 3%.
+- The contract is sized in whole lots. The default is one lot, with a maximum simulated order value of ₹15,000 and maximum daily loss budget of ₹15,000.
+- Entry is simulated at the displayed ask plus 10 bps slippage; exit is simulated at the displayed bid minus 10 bps slippage. Prices are rounded to the contract tick size.
+- Initial paper stop is 20% below entry and target is 35% above entry. The engine also exits after 90 minutes or at 15:20 IST where a fresh market bid is available.
+- One open position is permitted at a time and at most three entries per day, with a 15-minute re-entry cooldown. All settings are configurable through `PAPER_*` environment variables.
+- Option quotes are REST snapshots stamped at receipt time because the option-chain response does not provide a per-contract exchange timestamp. Entries and exits require NSE `NORMAL_OPEN` and two-sided quotes; no fill is fabricated while the market is closed.
+- Open positions, marks, fills, exits, risk rejections, and the kill-switch state are journalled. The state is reconstructed after process restart.
+
+Authenticated operations (use `X-Admin-Secret: NIFTY_ADMIN_SECRET`):
+- `GET /admin/paper/status` — open positions, entry count, daily P&L and kill-switch state.
+- `GET /admin/paper/trades?limit=100` — recent paper trade history.
+- `POST /admin/paper/kill-switch` with JSON `{"active":true}` or `{"active":false}` — block or restore new paper entries. Existing positions continue to be monitored for exits.
+
+The initial limits are simulator defaults, not a personalised risk recommendation. No orders are sent to Upstox. Live broker execution remains unimplemented and disabled.
+
+Option data uses the official [Upstox Option Contracts API](https://upstox.com/developer/api-documentation/get-option-contracts/), [Put/Call Option Chain API](https://upstox.com/developer/api-documentation/get-pc-option-chain/), and [Exchange Status API](https://upstox.com/developer/api-documentation/get-market-status/).
+
 ## Local development
 
 Python 3.11+ is recommended.
@@ -110,7 +131,7 @@ For a local read-only WebSocket session, set `UPSTOX_ACCESS_TOKEN` in your local
 python -m nifty_ai_intelligence.live_monitor
 ```
 
-The monitor writes feed-health events and validated snapshots to `.data/agent_events.sqlite3`. It prints `SNAPSHOT_READY` only when the index, VIX, and all 50 constituents have valid, fresh provider timestamps. It does not place orders. A one-shot REST quote check is available with `python -m nifty_ai_intelligence.collect_once`.
+The monitor writes feed-health events, validated snapshots, Judge decisions, and paper-position events to `.data/agent_events.sqlite3`. It prints `SNAPSHOT_READY` only when the index, VIX, and all 50 constituents have valid, fresh provider timestamps. Paper positions are simulated only; it does not place broker orders. A one-shot REST quote check is available with `python -m nifty_ai_intelligence.collect_once`.
 
 ## Data sources
 

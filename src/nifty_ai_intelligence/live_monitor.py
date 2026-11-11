@@ -45,6 +45,32 @@ def _snapshot_payload(snapshot: MarketSnapshot) -> dict:
     }
 
 
+async def _paper_position_supervisor(engine: PaperTradingEngine) -> None:
+    """Monitor existing paper positions independently of live constituent snapshot health."""
+    while True:
+        try:
+            outcomes = await asyncio.to_thread(
+                engine.manage_open_positions,
+                now=datetime.now(timezone.utc),
+            )
+            for outcome in outcomes:
+                if outcome.action in {"closed", "monitor_error"}:
+                    print(
+                        f"{datetime.now(INDIA_TZ).isoformat()} | PAPER POSITION | "
+                        f"{outcome.action.upper()} | {outcome.reason} | "
+                        f"position={outcome.position_id or '-'} | "
+                        f"pnl={outcome.pnl if outcome.pnl is not None else '-'}"
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(
+                f"{datetime.now(INDIA_TZ).isoformat()} | PAPER POSITION MONITOR ERROR | "
+                f"{type(exc).__name__}"
+            )
+        await asyncio.sleep(engine.settings.management_interval_seconds)
+
+
 async def run(*, access_token: str | None = None, database_path: str | None = None) -> None:
     token = (access_token or os.getenv("UPSTOX_ACCESS_TOKEN", "")).strip()
     if not token:
@@ -74,71 +100,81 @@ async def run(*, access_token: str | None = None, database_path: str | None = No
         mode=os.getenv("UPSTOX_FEED_MODE", "full"),
     )
     print("NIFTY 50 live monitor started. Broker order submission is disabled; paper trading uses simulated fills only.")
-    async for event in stream_with_reconnect(client, instruments.all_quote_keys):
-        builder.ingest(event)
-        store.append(
-            "market_feed_message",
-            session_id,
-            {
-                "message_type": event.message_type,
-                "provider_timestamp_ms": event.provider_timestamp_ms,
-                "instrument_updates": len(event.feeds),
-                "received_at": event.received_at.isoformat(),
-            },
-        )
-        snapshot = builder.build()
-        errors = validate_snapshot(snapshot)
-        if errors:
-            print(
-                f"{datetime.now().astimezone().isoformat()} | DATA_NOT_READY | "
-                f"updated={len(event.feeds)} | issues={len(errors)}"
+    paper_manager_task = (
+        asyncio.create_task(_paper_position_supervisor(paper_engine))
+        if paper_settings.enabled else None
+    )
+    try:
+        async for event in stream_with_reconnect(client, instruments.all_quote_keys):
+            builder.ingest(event)
+            store.append(
+                "market_feed_message",
+                session_id,
+                {
+                    "message_type": event.message_type,
+                    "provider_timestamp_ms": event.provider_timestamp_ms,
+                    "instrument_updates": len(event.feeds),
+                    "received_at": event.received_at.isoformat(),
+                },
             )
-            continue
-
-        store.append("market_snapshot", session_id, _snapshot_payload(snapshot))
-        local_date = datetime.now(INDIA_TZ).date().isoformat()
-        candle_events = store.read(f"15m-{local_date}")
-        aligned_15m = None
-        for candle_event in reversed(candle_events):
-            if candle_event.event_type == "fifteen_minute_analysis":
-                try:
-                    aligned_15m = fifteen_minute_analysis_from_payload(candle_event.payload)
-                except (KeyError, TypeError, ValueError):
-                    aligned_15m = None
-                break
-        analysis = evaluate_snapshot(
-            snapshot,
-            config=AgentConfig(require_15m_confirmation=True),
-            fifteen_minute_analysis=aligned_15m,
-        )
-        store.append("bull_agent_report", session_id, report_to_payload(analysis.bull_report))
-        store.append("bear_agent_report", session_id, report_to_payload(analysis.bear_report))
-        store.append("judge_decision", session_id, decision_to_payload(analysis.judge_decision))
-        paper_outcomes = await asyncio.to_thread(
-            paper_engine.process_snapshot,
-            snapshot,
-            analysis.judge_decision,
-            now=datetime.now(timezone.utc),
-        )
-        for outcome in paper_outcomes:
-            if outcome.action in {"opened", "closed", "rejected", "error", "monitor_error"}:
+            snapshot = builder.build()
+            errors = validate_snapshot(snapshot)
+            if errors:
                 print(
-                    f"{datetime.now(INDIA_TZ).isoformat()} | PAPER | "
-                    f"{outcome.action.upper()} | {outcome.reason} | "
-                    f"position={outcome.position_id or '-'} | "
-                    f"pnl={outcome.pnl if outcome.pnl is not None else '-'}"
+                    f"{datetime.now().astimezone().isoformat()} | DATA_NOT_READY | "
+                    f"updated={len(event.feeds)} | issues={len(errors)}"
                 )
-        print(
-            f"{datetime.now().astimezone().isoformat()} | JUDGE | "
-            f"{analysis.judge_decision.verdict.value} | "
-            f"rule_strength={analysis.judge_decision.confidence} | "
-            f"reason={analysis.judge_decision.reason}"
-        )
-        print(
-            f"{datetime.now().astimezone().isoformat()} | SNAPSHOT_READY | "
-            f"id={snapshot.snapshot_id} | NIFTY={snapshot.index_quote.last_price:.2f} | "
-            f"VIX={snapshot.india_vix:.2f} | constituents={len(snapshot.constituent_quotes)}"
-        )
+                continue
+
+            store.append("market_snapshot", session_id, _snapshot_payload(snapshot))
+            local_date = datetime.now(INDIA_TZ).date().isoformat()
+            candle_events = store.read(f"15m-{local_date}")
+            aligned_15m = None
+            for candle_event in reversed(candle_events):
+                if candle_event.event_type == "fifteen_minute_analysis":
+                    try:
+                        aligned_15m = fifteen_minute_analysis_from_payload(candle_event.payload)
+                    except (KeyError, TypeError, ValueError):
+                        aligned_15m = None
+                    break
+            analysis = evaluate_snapshot(
+                snapshot,
+                config=AgentConfig(require_15m_confirmation=True),
+                fifteen_minute_analysis=aligned_15m,
+            )
+            store.append("bull_agent_report", session_id, report_to_payload(analysis.bull_report))
+            store.append("bear_agent_report", session_id, report_to_payload(analysis.bear_report))
+            store.append("judge_decision", session_id, decision_to_payload(analysis.judge_decision))
+            paper_outcomes = await asyncio.to_thread(
+                paper_engine.process_snapshot,
+                snapshot,
+                analysis.judge_decision,
+                now=datetime.now(timezone.utc),
+            )
+            for outcome in paper_outcomes:
+                if outcome.action in {"opened", "closed", "rejected", "error", "monitor_error"}:
+                    print(
+                        f"{datetime.now(INDIA_TZ).isoformat()} | PAPER | "
+                        f"{outcome.action.upper()} | {outcome.reason} | "
+                        f"position={outcome.position_id or '-'} | "
+                        f"pnl={outcome.pnl if outcome.pnl is not None else '-'}"
+                    )
+            print(
+                f"{datetime.now().astimezone().isoformat()} | JUDGE | "
+                f"{analysis.judge_decision.verdict.value} | "
+                f"rule_strength={analysis.judge_decision.confidence} | "
+                f"reason={analysis.judge_decision.reason}"
+            )
+            print(
+                f"{datetime.now().astimezone().isoformat()} | SNAPSHOT_READY | "
+                f"id={snapshot.snapshot_id} | NIFTY={snapshot.index_quote.last_price:.2f} | "
+                f"VIX={snapshot.india_vix:.2f} | constituents={len(snapshot.constituent_quotes)}"
+            )
+
+    finally:
+        if paper_manager_task is not None:
+            paper_manager_task.cancel()
+            await asyncio.gather(paper_manager_task, return_exceptions=True)
 
 
 def main() -> int:

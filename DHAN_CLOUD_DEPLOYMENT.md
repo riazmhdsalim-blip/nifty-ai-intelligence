@@ -49,7 +49,7 @@ Important qualification: the 6h10m display is a portal example, not a published 
 
 **Architecture consequence:** do not convert the live feed into periodic short scheduled polling. That would risk losing tick continuity and freshness. The candidate Cloud design is one managed session process for the market day, with a persistent WebSocket and the existing strict aligned 15-minute collector. However, paper-position/event state must live in an explicitly selected external durable database; local SQLite/WAL is not accepted as Cloud persistence until Dhan confirms filesystem durability and restart tests prove it. The FastAPI dashboard remains a separate service because Dhan Cloud is strategy execution hosting, not general-purpose app hosting.
 
-No Cloud deployment, account activation, subscription, database, credential or payment is being created by this assessment.
+The Data APIs subscription is active in the user's account by explicit approval. The Cloud usage page showed 100 free credits and 0 compute used. No strategy deployment/run, external database or additional Cloud-credit purchase has been started.
 
 ## Known blockers before Dhan Cloud paper deployment
 

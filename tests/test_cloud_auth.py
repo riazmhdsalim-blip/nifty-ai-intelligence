@@ -84,3 +84,12 @@ def test_request_token_approval_posts_client_secret_and_returns_expiry():
 def test_token_approval_requires_client_credentials():
     with pytest.raises(ValueError):
         request_token_approval("", "secret-value")
+
+
+def test_cloud_http_app_imports_and_exposes_safe_health_routes():
+    from nifty_ai_intelligence.cloud_service import app
+
+    paths = {route.path for route in app.routes}
+    assert "/healthz" in paths
+    assert "/readyz" in paths
+    assert "/upstox/notifier/{webhook_secret}" in paths

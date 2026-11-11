@@ -15,7 +15,10 @@ dependencies = [
   "uvicorn>=0.30,<1",
 ]
 
-[project.scripts]\nnifty-ai-dhan-paper = "nifty_ai_intelligence.dhan_live_monitor:main"\n\n[project.optional-dependencies]
+[project.scripts]
+nifty-ai-dhan-paper = "nifty_ai_intelligence.dhan_live_monitor:main"
+
+[project.optional-dependencies]
 dev = ["pytest>=8.0"]
 
 [tool.setuptools.packages.find]

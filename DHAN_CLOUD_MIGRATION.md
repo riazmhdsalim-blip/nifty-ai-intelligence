@@ -1,5 +1,13 @@
 # Dhan Cloud migration plan
 
+## Dhan Cloud runtime lifecycle assessment
+
+- The public Dhan Cloud developer portal illustrates a weekday Python strategy run from 09:20 to 15:30 IST (6h10m), with a displayed 1 vCPU / 2 GB container, live logs and run history. This is evidence that a market-session process is an intended usage pattern, but it is not a published universal maximum-runtime SLA.
+- Dhan Live Market Feed uses a persistent WebSocket. Candidate design: one scheduled market-session process maintains the WebSocket and runs the existing aligned 15-minute collector; do not replace this with short periodic polling.
+- Public docs do not settle account-specific hard runtime limits, termination/retry guarantees, process restart semantics or local filesystem persistence. These remain verification gates in the user's workspace / with Dhan support.
+- Dhan Cloud has no managed database. Use an approved external durable event store for paper state; do not rely on Cloud-local SQLite/WAL until persistence is explicitly verified. Keep the FastAPI dashboard outside Dhan Cloud.
+- No Cloud activation, credentials, external database, subscription or payment has been created.
+
 ## Event-store portability and recovery boundary
 
 The paper engine now depends on a provider-neutral `EventStore` protocol rather than the SQLite concrete class. The contract requires append-order reads and duplicate event-ID rejection; the existing SQLite WAL implementation satisfies it and remains the local/test adapter. This is an interface seam only: **no external database adapter has been selected or implemented**, and SQLite on Dhan Cloud must not be treated as durable until filesystem persistence is verified. Before any Cloud paper run, select and explicitly approve a durable storage target, then test process termination/restart and open-position recovery against that target.
@@ -38,7 +46,7 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 
 ## Compatibility risks to resolve before deployment
 
-- Dhan Cloud's strategy runtime contract, allowed dependencies, persistence model, scheduling behaviour, execution duration, logging, secrets management, and pricing must be confirmed in the logged-in Cloud workspace.
+- Dhan Cloud's account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, allowed dependencies, secrets variables and pricing must still be confirmed in the logged-in workspace or with Dhan support. The public portal illustrates a 6h10m market-session run, but does not publish that as a universal limit.
 - Dhan option-chain API is rate-limited to one unique request every 3 seconds. The paper position supervisor must not depend on repeated option-chain calls faster than this; use the WebSocket for live option quotes where supported or rate-limit requests.
 - Dhan's binary WebSocket protocol and exchange-segment/security-ID mapping require fixture-based tests before live connection.
 - Dhan option-chain data supplies Greeks, top bid/ask, quantities, OI and volume, but the response does not provide a per-contract exchange timestamp. Treat response receipt time conservatively and retain two-sided quote/depth checks.
@@ -52,7 +60,8 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Create isolated `dhan-cloud-migration` branch; preserve `main`.
 - [x] Verify official Dhan API capabilities and published Data API subscription fee.
 - [x] Verify public Dhan Cloud runtime facts: Python 3.11, multi-file/ZIP + requirements uploads, automatic token/client-ID variables, scheduled runs and dashboard logs.
-- [ ] Confirm account-specific maximum execution duration, restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's account.
+- [x] Review public Dhan Cloud lifecycle information: market-session scheduled Python runs, 09:20–15:30 example window, persistent-feed capability, live logs and run history. This is not a universal runtime SLA.
+- [ ] Confirm account-specific hard execution limits, termination/restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's workspace or with Dhan support.
 - [ ] Verify an authoritative NSE market-status/holiday source; Dhan options adapter currently returns UNKNOWN and correctly blocks entries.
 - [x] Implement and test Dhan instrument master resolver (fixture-based; live master validation still pending).
 - [x] Implement and test Dhan binary WebSocket decoder and normalized feed adapter (sanitized fixtures; live feed validation still pending).

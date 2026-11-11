@@ -23,12 +23,13 @@ This approval step is required by Upstox. It does not require the user's laptop,
 4. Add the three secret values when Render prompts:
    - `UPSTOX_CLIENT_ID`: Upstox API key.
    - `UPSTOX_CLIENT_SECRET`: Upstox API secret.
-   - `UPSTOX_WEBHOOK_SECRET`: the independent random webhook secret.
+   - `UPSTOX_WEBHOOK_SECRET`: the independent random secret used only in the Upstox notifier callback URL.
+   - `NIFTY_ADMIN_SECRET`: a separate random secret used only in the `X-Admin-Secret` header for historical backtest administration.
 5. Review the displayed price and disk before creating anything. Do not proceed unless the total is within the approved monthly budget.
 6. After the first deploy, copy the service's HTTPS hostname.
 7. In the Upstox Developer App, configure the notifier URL as:
    `https://SERVICE-HOSTNAME/upstox/notifier/WEBHOOK-SECRET`
-   Use the same secret value entered in Render. Keep this URL private.
+   Use the `UPSTOX_WEBHOOK_SECRET` value entered in Render. Keep this URL private.
 8. Check `https://SERVICE-HOSTNAME/healthz`. It should return `{"ok":true,"service":"nifty-ai-intelligence"}`.
 9. On a weekday after 08:40 IST, approve the Upstox access-token request from the Upstox app/WhatsApp notification.
 10. Check `/readyz`. A valid approved token should appear as `token_valid: true`; the market monitor task should then start. This endpoint never returns the token.
@@ -60,7 +61,7 @@ The cloud service runs the quote WebSocket monitor and the 15-minute candle moni
 The cloud service includes a private historical backtest endpoint. It is disabled until the service is activated and Upstox has delivered a valid approved token.
 
 - Submit `POST https://SERVICE-HOSTNAME/admin/backtest`.
-- Send `X-Admin-Secret: YOUR-UPSTOX-WEBHOOK-SECRET` as an HTTP header (never as a URL parameter).
+- Send `X-Admin-Secret: YOUR-NIFTY-ADMIN-SECRET` as an HTTP header (never as a URL parameter). This must be separate from the Upstox notifier callback secret.
 - JSON body example: `{"start_date":"2026-10-01","end_date":"2026-10-31"}`.
 - The requested range is limited to 31 calendar days and must be January 2022 or later.
 - Check `GET https://SERVICE-HOSTNAME/admin/backtest/status` with the same header for progress and results.

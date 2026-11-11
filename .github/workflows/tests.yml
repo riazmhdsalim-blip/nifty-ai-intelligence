@@ -17,3 +17,4 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
       - run: pytest
+      - run: docker build -t nifty-ai-intelligence:test .

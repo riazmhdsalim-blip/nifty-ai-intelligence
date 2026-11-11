@@ -80,3 +80,26 @@ def test_dhan_intraday_client_rejects_unsupported_segment():
     client = DhanCandleDataClient("client", "token", session=FakeSession({}))
     with pytest.raises(ValueError, match="supports NSE_EQ and IDX_I"):
         client.get_intraday_candles("NSE_FNO|123", 15, now=datetime(2026, 11, 11, 10, 0, tzinfo=IST))
+
+
+
+def test_request_pacer_enforces_shared_minimum_interval(monkeypatch):
+    import nifty_ai_intelligence.dhan_candles as module
+
+    clock = {"now": 100.0, "slept": []}
+
+    def monotonic():
+        return clock["now"]
+
+    def sleep(seconds):
+        clock["slept"].append(seconds)
+        clock["now"] += seconds
+
+    monkeypatch.setattr(module.time, "monotonic", monotonic)
+    monkeypatch.setattr(module.time, "sleep", sleep)
+    pacer = module._RequestPacer(minimum_interval=0.21)
+
+    pacer.wait()
+    pacer.wait()
+
+    assert clock["slept"] == [pytest.approx(0.21)]

@@ -20,9 +20,22 @@ Set these in a secure local environment or Dhan Cloud secret manager. Never comm
 - Dhan option expiry and option-chain client, normalized into the existing option contract/quote data classes used by the paper engine.
 - No Dhan order API methods are implemented in these adapters.
 
+## Publicly documented Dhan Cloud runtime facts
+
+The following points are confirmed by Dhan's current support documentation and are useful for packaging decisions:
+
+- Dhan Cloud strategy runtime currently supports Python 3.11.
+- Multiple Python files, ZIP project packages and a `requirements.txt` dependency file can be uploaded.
+- Dhan Cloud automatically exposes the account's access token and client ID through template/global variables (`{{ACCESS_TOKEN}}` and `{{CLIENT_ID}}`); a manually generated token can also be supplied through environment variables.
+- Scheduled executions are supported, and deployment status, execution history, runtime logs and errors are visible in the Cloud dashboard.
+- Dhan Cloud is intended for strategy execution, not general-purpose hosting for a FastAPI dashboard.
+- Dhan Cloud does not provide a managed database; an externally hosted database can be connected.
+
+Sources: Dhan Support — Python runtime, uploads, token/global variables, scheduling, logs, external databases and Cloud purpose. See the official links in the migration plan below.
+
 ## Known blockers before Dhan Cloud paper deployment
 
-1. Cloud runtime contract: confirm Python/runtime restrictions, process lifetime, scheduling, persistence, logs and secrets in the logged-in Dhan Cloud workspace.
+1. Account-level runtime contract: confirm the actual execution-duration limit, restart behaviour, writable filesystem persistence, global-variable availability and any account-specific limits in the logged-in Dhan Cloud workspace. Public docs confirm Python 3.11, ZIP/multi-file uploads, scheduled runs and dashboard logs, but do not settle these account-level details.
 2. 15-minute confirmation: the existing Judge requires aligned completed 15-minute candles for NIFTY and all 50 constituents. This branch does not yet replace the Upstox 15-minute candle collector. Do not bypass this gate.
 3. Market calendar: current adapter uses weekday/time gating only; it cannot identify NSE holidays. Add an authoritative holiday/session calendar before enabling paper entries.
 4. Instrument master validation: run the resolver against the current official master and assert exactly 50 unique NIFTY constituent Security IDs plus unique NIFTY and India VIX index IDs.

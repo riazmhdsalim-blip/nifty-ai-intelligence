@@ -96,3 +96,11 @@ def test_non_finite_market_or_order_values_fail_closed():
     result = assess_order(decision, GOOD_ORDER, context, LIMITS)
     assert result.approved is False
     assert any("P&L state is invalid" in reason for reason in result.reasons)
+
+
+def test_caller_cannot_understate_long_option_max_loss():
+    decision = JudgeDecision(Verdict.BUY_CALL, "snapshot-1", "bull case passed")
+    understated = OrderProposal(OptionSide.CALL, 10, 100, 80, 100)
+    result = assess_order(decision, understated, GOOD_CONTEXT, LIMITS)
+    assert result.approved is False
+    assert any("understates the full long-option premium" in reason for reason in result.reasons)

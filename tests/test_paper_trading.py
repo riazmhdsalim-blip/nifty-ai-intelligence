@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import subprocess
 import sys
+from zoneinfo import ZoneInfo
 
 from nifty_ai_intelligence.event_store import SQLiteEventStore
 from nifty_ai_intelligence.models import (
@@ -301,7 +302,7 @@ def test_open_position_is_managed_even_if_no_valid_market_snapshot_arrives(tmp_p
 
 def test_paper_state_recovers_after_writer_process_exits_abruptly(tmp_path):
     database = tmp_path / "paper-crash-recovery.sqlite3"
-    local_date = NOW.astimezone().date().isoformat()
+    local_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
     script = """
 import os
 import sys
@@ -314,8 +315,8 @@ store.append(
     "paper-portfolio",
     {
         "position_id": "crash-recovery-position",
-        "opened_at": datetime(2026, 11, 11, 4, 30, tzinfo=timezone.utc).isoformat(),
-        "local_date": "2026-11-11",
+        "opened_at": datetime.now(timezone.utc).isoformat(),
+        "local_date": sys.argv[2],
         "instrument_key": "NSE_FO|NIFTY-TEST",
         "quantity": 25,
         "entry_fill_price": 100.0,
@@ -333,7 +334,7 @@ store.append(
 os._exit(0)
 """
     child = subprocess.run(
-        [sys.executable, "-c", script, str(database)],
+        [sys.executable, "-c", script, str(database), local_date],
         check=False,
         capture_output=True,
         text=True,

@@ -49,7 +49,7 @@ def write_csv(path, stamps, *, missing_key=None, changed_previous_close=False):
                 pass
             if key == INSTRUMENTS.index_key:
                 prev_close = 23900.0
-            if changed_previous_close and day_index == 0 and stamp.minute == 30 and key == INSTRUMENTS.constituent_keys[0]:
+            if changed_previous_close and stamp.minute == 30 and key == INSTRUMENTS.constituent_keys[0]:
                 prev_close += 1
             if missing_key == key and stamp == stamps[0]:
                 continue

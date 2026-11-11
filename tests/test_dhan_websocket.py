@@ -1,0 +1,23 @@
+import struct
+import pytest
+from nifty_ai_intelligence.dhan_websocket import DhanFeedError, decode_packet
+
+def test_decode_ticker_packet_with_ltp_and_timestamp():
+    packet = struct.pack("<BHBI", 2, 16, 1, 12345) + struct.pack("<fI", 22500.5, 1730000000)
+    decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
+    assert decoded["ltp"] == pytest.approx(22500.5)
+    assert decoded["ltt"] == 1730000000
+    assert decoded["key"] == "NSE_EQ|12345"
+
+def test_decode_previous_close_packet():
+    packet = struct.pack("<BHBI", 6, 16, 1, 12345) + struct.pack("<fI", 22000.0, 0)
+    decoded = decode_packet(packet, key_by_exchange_id={(1, "12345"): "NSE_EQ|12345"})
+    assert decoded["previous_close"] == pytest.approx(22000.0)
+
+def test_unknown_security_is_ignored():
+    packet = struct.pack("<BHBI", 2, 16, 1, 12345) + struct.pack("<fI", 22500.5, 1730000000)
+    assert decode_packet(packet, key_by_exchange_id={}) is None
+
+def test_truncated_packet_fails_closed():
+    with pytest.raises(DhanFeedError):
+        decode_packet(b"123", key_by_exchange_id={})

@@ -27,6 +27,10 @@ The implemented decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> o
 - Live Bull/Bear/Judge pipeline now requires the same fresh aligned 15-minute analysis and the quote snapshot to point in the same direction; missing, stale, or opposing evidence forces WAIT.
 - Deterministic Bull and Bear research agents that calculate NIFTY's move from previous close, 50-stock breadth, and equal-weight constituent average from the same validated snapshot.
 - Judge orchestration that emits BUY CALL, BUY PUT, or WAIT, validates each agent's mandate/evidence/invalidation, and fails closed on conflicts. Agent reports, opposing evidence, and Judge decisions are journalled with their source snapshot.
+- Read-only Upstox option-contract, option-chain, and exchange-status clients for NIFTY derivatives. Contract selection checks expiry, CE/PE, delta, displayed depth, volume, OI, bid/ask spread, and NIFTY spot consistency.
+- Automated **PAPER_ONLY** options simulator connected to every validated Judge decision. It sizes in whole lots, applies the independent risk gate, simulates buy fills at ask plus slippage and exits at bid minus slippage, and rounds fills to contract tick size.
+- Persistent paper-position lifecycle: open, mark, stop-loss, target, maximum-holding-time and session-end exit events. SQLite recovery rebuilds open positions after a process restart.
+- Daily paper limits, one-position cap, max trades/day, re-entry cooldown, and persistent admin kill switch. Authenticated portfolio status and trade-history endpoints are available; the paper engine makes zero broker-order calls.
 - Strict historical CSV dataset validator requiring NIFTY plus all 50 constituents at every timestamp, with a constant prior-session close per instrument.
 - Upstox historical downloader for 15-minute candles and prior daily closes, using bounded concurrency and 28-day request windows; output is atomically written and revalidated.
 - Next-bar-open, same-session NIFTY directional spot-proxy backtester with 1-, 2-, and 4-bar horizons, win rate, average/median return, profit factor, and favourable/adverse excursion statistics.
@@ -42,9 +46,8 @@ The implemented decision chain is **Bull Agent -> Bear Agent -> Judge Agent -> o
 - A real Upstox historical-data backtest has not yet been run; that requires activated cloud hosting and a user-approved daily Upstox token.
 - Validation of calibrated thresholds across multiple independent walk-forward windows and market regimes; official index-weighted constituent contribution calculations.
 - LLM-powered Bull and Bear reasoning and an LLM-supported evidence-grounded Judge. The current agent layer is intentionally deterministic and provider-neutral; no LLM API has been selected or connected.
-- Option-chain/contract selection, liquidity and volatility suitability.
-- Paper-trading simulator with broker-style order/position lifecycle, restart recovery, and operational risk controls.
-- Broker execution, persistent order/position state, reconciliation, stop/target management, and restart recovery for trades.
+- Validation of contract-selection filters and paper-execution assumptions across live market sessions and varied volatility regimes.
+- Real broker order execution, exchange-confirmed order reconciliation, live stop/target management, and production recovery remain separate, unimplemented and disabled.
 - Dashboard and end-to-end live market-session verification.
 
 ## Current agent baseline and limitations
@@ -74,7 +77,7 @@ The separate `NIFTY_ADMIN_SECRET` is sent in the admin header, not in the URL; n
 
 ## Cloud operation (prepared, not activated)
 
-The cloud service is designed to run without your laptop. On weekdays, it requests an Upstox token at **08:40 India time**. Upstox sends an approval notification in its app and by WhatsApp. After you approve, Upstox posts the token to the configured notifier URL. The service starts the read-only feed monitor and stops it when the token expires.
+The cloud service is designed to run without your laptop. On weekdays, it requests an Upstox token at **08:40 India time**. Upstox sends an approval notification in its app and by WhatsApp. After you approve, Upstox posts the token to the configured notifier URL. The service starts the live feed, 15-minute analysis and paper-trading loop, then stops them when the token expires. The paper engine never calls Upstox order-placement, modification or cancellation endpoints.
 
 This is **semi-automated authentication**, not automatic credential bypass: Upstox requires the account holder to approve token generation. Its documented token expiry is 03:30 AM the following day.
 

@@ -26,6 +26,30 @@ from .validation import validate_snapshot
 
 INDIA_TZ = ZoneInfo("Asia/Kolkata")
 JUDGE_INTERVAL_SECONDS = 30
+CANDLE_RETRY_SECONDS = 60
+
+
+def should_refresh_15m(
+    boundary: datetime,
+    last_boundary: datetime | None,
+    last_attempt_at: datetime | None,
+    now: datetime,
+    *,
+    retry_seconds: int = CANDLE_RETRY_SECONDS,
+) -> bool:
+    """Refresh once per new 15m boundary, with bounded retries after transient failures."""
+    values = (boundary, now)
+    if any(value.tzinfo is None or value.utcoffset() is None for value in values):
+        raise ValueError("15-minute refresh timestamps must be timezone-aware")
+    if retry_seconds < 1:
+        raise ValueError("retry_seconds must be positive")
+    if boundary != last_boundary:
+        return True
+    if last_attempt_at is None:
+        return True
+    if last_attempt_at.tzinfo is None or last_attempt_at.utcoffset() is None:
+        raise ValueError("last_attempt_at must be timezone-aware")
+    return (now - last_attempt_at).total_seconds() >= retry_seconds
 
 
 async def run(*, client_id: str | None = None, access_token: str | None = None,
@@ -59,6 +83,7 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
     last_judge_at: datetime | None = None
     last_candle_timestamp: datetime | None = None
     last_candle_check_boundary: datetime | None = None
+    last_candle_attempt_at: datetime | None = None
     print("Dhan live monitor started. Existing Bull/Bear/Judge rules retained. Broker order submission is disabled.")
 
     supervisor = asyncio.create_task(_paper_position_supervisor(paper_engine)) if settings.enabled else None
@@ -80,8 +105,11 @@ async def run(*, client_id: str | None = None, access_token: str | None = None,
             minute = local_now.minute
             boundary = local_now.replace(minute=(minute // 15) * 15, second=0, microsecond=0)
             check_boundary = boundary.replace(tzinfo=INDIA_TZ)
-            if last_candle_check_boundary != check_boundary:
+            if should_refresh_15m(
+                check_boundary, last_candle_check_boundary, last_candle_attempt_at, local_now
+            ):
                 last_candle_check_boundary = check_boundary
+                last_candle_attempt_at = local_now
                 try:
                     bar = await asyncio.to_thread(
                         collect_latest_aligned_15m,

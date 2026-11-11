@@ -18,6 +18,7 @@ Set these in a secure local environment or Dhan Cloud secret manager. Never comm
 - Dhan official scrip-master CSV resolver for NIFTY 50 equity Security IDs, NIFTY index and India VIX.
 - Dhan v2 binary WebSocket decoder for ticker, quote, full and previous-close packet families; the WebSocket subscribes to the 50 NIFTY cash constituents only.
 - NIFTY and India VIX index snapshots are obtained separately through the documented Dhan Market Quote OHLC REST endpoint (`IDX_I` segment), at a 1.2-second polling interval to remain below the documented one-request-per-second Quote API limit. Dhan v2 WebSocket response code 1 is not decoded because its payload layout is not documented; no binary offsets are guessed.
+- The authenticated NIFTY/India VIX REST quote probe runs once at monitor startup, before waiting for equity WebSocket packets. This permits a post-market smoke test to verify REST authentication and response structure even when the equity WebSocket is quiet. It does not certify fresh live prices or a current-session 15-minute snapshot.
 - Dhan option expiry and option-chain client, normalized into the existing option contract/quote data classes used by the paper engine.
 - Dhan historical candle requests are serialized by a shared process-level pacer at 210 ms minimum spacing (below the documented 5 requests/second Data API limit); the Dhan aligned collector uses at most five workers.
 - No Dhan order API methods are implemented in these adapters.
@@ -65,6 +66,8 @@ The Data APIs subscription is active in the user's account by explicit approval.
 ## Safety
 
 - Keep paper kill switch active during initial integration.
+- A post-market manual smoke test may verify startup, credential injection, scrip-master resolution, REST quote authentication/shape and WebSocket subscription. It cannot verify live tick freshness or current-session 15-minute alignment; those require a later market-hours validation.
+- The Estimator's time-period selector previews estimated spend only. It does not set the deployment run duration. Inspect the actual manual-run/deployment controls and choose a one-time run; do not configure a recurring schedule for this smoke test.
 - Do not configure or call place/modify/cancel order APIs.
 - No live orders are part of this migration.
 - Do not pay for Data APIs or activate Cloud until current account pricing and required entitlements have been reviewed and explicitly approved.

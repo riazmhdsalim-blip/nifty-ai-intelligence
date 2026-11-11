@@ -45,11 +45,12 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 
 - [x] Create isolated `dhan-cloud-migration` branch; preserve `main`.
 - [x] Verify official Dhan API capabilities and published Data API subscription fee.
-- [ ] Confirm Dhan Cloud runtime limits, pricing and strategy upload/deployment interface in the user's account.
-- [ ] Implement and test Dhan instrument master resolver.
-- [ ] Implement and test Dhan binary WebSocket decoder and normalized feed adapter.
-- [ ] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic.
-- [ ] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine.
+- [x] Verify public Dhan Cloud runtime facts: Python 3.11, multi-file/ZIP + requirements uploads, automatic token/client-ID variables, scheduled runs and dashboard logs.
+- [ ] Confirm account-specific execution duration, restart behaviour, writable filesystem persistence, exact runtime variables and current pricing in the user's account.
+- [x] Implement and test Dhan instrument master resolver (fixture-based; live master validation still pending).
+- [x] Implement and test Dhan binary WebSocket decoder and normalized feed adapter (sanitized fixtures; live feed validation still pending).
+- [x] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic (fixture compatibility test for all 52 instruments).
+- [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
 - [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery.
 - [ ] Run CI and fixture-based tests; verify zero broker order calls.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.

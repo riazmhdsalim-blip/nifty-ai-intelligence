@@ -93,3 +93,5 @@ def test_cloud_http_app_imports_and_exposes_safe_health_routes():
     assert "/healthz" in paths
     assert "/readyz" in paths
     assert "/upstox/notifier/{webhook_secret}" in paths
+    assert "/admin/backtest" in paths
+    assert "/admin/backtest/status" in paths

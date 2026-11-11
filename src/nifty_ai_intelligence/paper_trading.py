@@ -691,6 +691,41 @@ class PaperTradingEngine:
             )
             return (PaperOutcome("error", f"Paper entry failed safely ({type(exc).__name__})"),)
 
+    def history(self, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("history limit must be between 1 and 500")
+        opened: dict[str, dict[str, Any]] = {}
+        closed: dict[str, dict[str, Any]] = {}
+        for event in self._events():
+            position_id = event.payload.get("position_id")
+            if not position_id:
+                continue
+            if event.event_type == "paper_position_opened":
+                opened[position_id] = dict(event.payload)
+            elif event.event_type == "paper_position_closed":
+                closed[position_id] = dict(event.payload)
+        rows = []
+        for position_id, entry in opened.items():
+            row = {"position_id": position_id, **entry}
+            if position_id in closed:
+                row.update({
+                    "status": "CLOSED",
+                    "closed_at": closed[position_id].get("closed_at"),
+                    "exit_reason": closed[position_id].get("exit_reason"),
+                    "exit_bid": closed[position_id].get("exit_bid"),
+                    "exit_fill_price": closed[position_id].get("exit_fill_price"),
+                    "realised_pnl": closed[position_id].get("realised_pnl"),
+                    "realised_return_pct": closed[position_id].get("realised_return_pct"),
+                })
+            else:
+                row["status"] = "OPEN"
+                position = self._open_positions().get(position_id, {})
+                row["last_bid"] = position.get("last_bid")
+                row["unrealised_pnl"] = position.get("unrealised_pnl")
+            rows.append(row)
+        rows.sort(key=lambda item: str(item.get("opened_at", "")), reverse=True)
+        return rows[:limit]
+
     def status(self) -> dict[str, Any]:
         events = self._events()
         open_positions = self._open_positions()
@@ -709,7 +744,9 @@ class PaperTradingEngine:
             "open_position_count": len(open_positions),
             "entries_today": len(entries_today),
             "closed_trades_today": len(closed_today),
-            "realised_pnl_today": sum(float(item.get("realised_pnl", 0.0)) for item in closed_today),
+            "realised_pnl_today": round(sum(float(item.get("realised_pnl", 0.0)) for item in closed_today), 2),
+            "unrealised_pnl": round(sum(float(item.get("unrealised_pnl", 0.0)) for item in open_positions.values()), 2),
+            "trade_history": self.history(20),
             "orders_sent_to_broker": 0,
             "stop_loss": "internal quote-monitored paper exit",
             "take_profit": "internal quote-monitored paper exit",

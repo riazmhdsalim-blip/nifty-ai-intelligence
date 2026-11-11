@@ -304,7 +304,7 @@ class PaperTradingEngine:
                 continue
             candidates.append(SelectedContract(contract, quote, spread_pct))
         if not candidates:
-            raise ValueError("No option contract passed delta, liquidity, spread and quote-quality filters")
+            raise ValueError("No option contract passed delta, displayed-depth, volume/OI, spread and quote-quality filters")
         candidates.sort(
             key=lambda item: (
                 abs(abs(item.quote.delta) - 0.65),

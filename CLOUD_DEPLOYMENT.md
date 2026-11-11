@@ -45,6 +45,15 @@ This approval step is required by Upstox. It does not require the user's laptop,
 | `NIFTY_EVENT_DB` | Persistent SQLite journal path; set by blueprint |
 | `PAPER_TRADING_ENABLED` | Paper-only simulator switch; blueprint sets `true` |
 | `PAPER_KILL_SWITCH` | Persistent admin kill switch is separate; blueprint default `false` |
+| `PAPER_LOTS_PER_TRADE` / `PAPER_MAX_QUANTITY` | Default 1 lot; maximum quantity 150 |
+| `PAPER_MAX_ORDER_VALUE` / `PAPER_MAX_DAILY_LOSS` | Default ₹15,000 per order and per day |
+| `PAPER_MAX_OPEN_POSITIONS` / `PAPER_MAX_TRADES_PER_DAY` | Default one open position; three entries/day |
+| `PAPER_MIN_DELTA` / `PAPER_MAX_DELTA` | Default absolute delta range 0.55–0.75 |
+| `PAPER_MIN_OI` / `PAPER_MIN_VOLUME` / `PAPER_MIN_TOP_QTY` | Default liquidity filters: 10,000 OI; 1,000 volume; one-lot displayed depth |
+| `PAPER_MAX_SPREAD_PCT` | Maximum displayed bid/ask spread; default 3% |
+| `PAPER_STOP_LOSS_PCT` / `PAPER_TARGET_PCT` | Default 20% premium stop and 35% premium target |
+| `PAPER_MAX_HOLDING_MINUTES` / `PAPER_SLIPPAGE_BPS` | Default 90 minutes and 10 bps simulated slippage |
+| `PAPER_QUOTE_MAX_AGE_SECONDS` / `PAPER_MANAGEMENT_INTERVAL_SECONDS` | Default quote-age ceiling 15 seconds; position recheck every 5 seconds |
 
 
 ## Current limits

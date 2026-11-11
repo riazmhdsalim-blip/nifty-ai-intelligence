@@ -125,3 +125,25 @@ def test_invalid_breadth_in_journal_payload_is_rejected():
     payload["advancing"] = 49
     with pytest.raises(ValueError, match="total 50"):
         fifteen_minute_analysis_from_payload(payload)
+
+
+def test_15m_refresh_retries_after_transient_failure_within_same_boundary():
+    from nifty_ai_intelligence.dhan_live_monitor import should_refresh_15m
+
+    boundary = datetime(2026, 11, 11, 10, 0, tzinfo=NOW.tzinfo)
+    first_attempt = boundary + timedelta(seconds=5)
+    before_retry = first_attempt + timedelta(seconds=59)
+    retry_due = first_attempt + timedelta(seconds=60)
+
+    assert should_refresh_15m(boundary, None, None, first_attempt)
+    assert not should_refresh_15m(boundary, boundary, first_attempt, before_retry)
+    assert should_refresh_15m(boundary, boundary, first_attempt, retry_due)
+
+
+def test_15m_refresh_retries_immediately_on_new_boundary():
+    from nifty_ai_intelligence.dhan_live_monitor import should_refresh_15m
+
+    previous = datetime(2026, 11, 11, 10, 0, tzinfo=NOW.tzinfo)
+    current = previous + timedelta(minutes=15)
+
+    assert should_refresh_15m(current, previous, previous, current)

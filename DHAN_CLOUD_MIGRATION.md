@@ -6,7 +6,7 @@
 - Dhan Live Market Feed uses a persistent WebSocket. Candidate design: one scheduled market-session process maintains the WebSocket and runs the existing aligned 15-minute collector; do not replace this with short periodic polling.
 - Public docs do not settle account-specific hard runtime limits, termination/retry guarantees, process restart semantics or local filesystem persistence. These remain verification gates in the user's workspace / with Dhan support.
 - Dhan Cloud has no managed database. Use an approved external durable event store for paper state; do not rely on Cloud-local SQLite/WAL until persistence is explicitly verified. Keep the FastAPI dashboard outside Dhan Cloud.
-- No Cloud activation, credentials, external database, subscription or payment has been created.
+- The user connected Dhan Cloud and explicitly subscribed to the ₹499 + GST monthly Data APIs plan. The Cloud usage page showed 100 free credits and 0 compute used. No strategy deployment/run, external database or additional Cloud-credit purchase has been started; no credentials are stored in GitHub.
 
 ## Event-store portability and recovery boundary
 

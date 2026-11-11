@@ -149,7 +149,7 @@ class UpstoxOptionsClient:
                     strike_price=_number(row.get("strike_price"), "strike_price"),
                     option_type=option_type,
                     lot_size=_integer(row.get("lot_size"), "lot_size", allow_zero=False),
-                    tick_size=_number(row.get("tick_size"), "tick_size"),
+                    # Upstox F&O tick_size is expressed in paise; option prices and fills are rupees.\n                    tick_size=_number(row.get("tick_size"), "tick_size") / 100.0,
                     freeze_quantity=_integer(row.get("freeze_quantity", 0), "freeze_quantity"),
                 )
             )

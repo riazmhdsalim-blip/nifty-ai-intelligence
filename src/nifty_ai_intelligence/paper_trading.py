@@ -478,6 +478,26 @@ class PaperTradingEngine:
         self._last_management_at = now
         outcomes: list[PaperOutcome] = []
         for position_id, position in positions.items():
+            if exchange_status != "NORMAL_OPEN":
+                local_now = now.astimezone(INDIA_TZ).time().replace(tzinfo=None)
+                opened_at = datetime.fromisoformat(str(position["opened_at"]))
+                age_minutes = (now - opened_at).total_seconds() / 60
+                due = (
+                    local_now >= self.settings.force_exit_time
+                    or age_minutes >= self.settings.max_holding_minutes
+                    or now.astimezone(INDIA_TZ).date() >= date.fromisoformat(str(position["expiry"]))
+                )
+                if due:
+                    self._append(
+                        "paper_exit_pending",
+                        {
+                            "position_id": position_id,
+                            "at": now.astimezone(timezone.utc).isoformat(),
+                            "reason": "Exit condition reached while NSE is not NORMAL_OPEN; waiting for a fresh market bid",
+                            "exchange_status": exchange_status,
+                        },
+                    )
+                continue
             if self.options is None:
                 outcomes.append(PaperOutcome("monitor_error", "Upstox option-data client is unavailable"))
                 continue

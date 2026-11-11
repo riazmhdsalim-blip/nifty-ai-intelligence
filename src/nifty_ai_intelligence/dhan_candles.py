@@ -29,7 +29,7 @@ class _RequestPacer:
             delay = self._next_request_at - now
             if delay > 0:
                 time_module.sleep(delay)
-                now = time.monotonic()
+                now = time_module.monotonic()
             self._next_request_at = now + self.minimum_interval
 
 

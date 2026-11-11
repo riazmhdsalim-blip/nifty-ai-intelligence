@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Any
 
 import requests
@@ -51,7 +52,7 @@ class DhanOptionsClient:
         expiries = self._post("/optionchain/expirylist", {"UnderlyingScrip": int(underlying_key.split("|")[-1]), "UnderlyingSeg": "IDX_I"}).get("data")
         if not isinstance(expiries, list) or not expiries:
             raise OptionsDataError("Dhan returned no active NIFTY option expiries")
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
         future = sorted(str(x) for x in expiries if str(x) >= today.isoformat())
         if not future:
             raise OptionsDataError("No future NIFTY option expiry is available")
@@ -132,8 +133,6 @@ class DhanOptionsClient:
         # Fail closed outside regular NSE hours; market holidays remain a known limitation.
         if exchange != "NSE":
             return "UNKNOWN"
-        from zoneinfo import ZoneInfo
-        now = datetime.now(ZoneInfo("Asia/Kolkata"))
-        if now.weekday() < 5 and (now.hour, now.minute) >= (9, 15) and (now.hour, now.minute) < (15, 30):
-            return "NORMAL_OPEN"
-        return "CLOSED"
+        # No authoritative NSE holiday/session status is available in this adapter yet.
+        # Fail closed rather than treating a weekday/clock check as proof the exchange is open.
+        return "UNKNOWN"

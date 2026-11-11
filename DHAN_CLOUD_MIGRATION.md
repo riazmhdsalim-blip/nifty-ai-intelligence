@@ -68,7 +68,8 @@ Dhan is the target broker and Dhan Cloud is the target runtime. This branch isol
 - [x] Adapt snapshot builder and preserve the existing Bull/Bear/Judge logic (fixture compatibility test for all 52 instruments).
 - [x] Add bounded 60-second retry for transient aligned 15-minute candle collection failures within the same market boundary.
 - [x] Implement Dhan option-chain/expiry/market-data adapter for the existing paper engine (live contract/entitlement validation still pending).
-- [ ] Add Dhan Cloud-compatible paper-only strategy entrypoint and persistence/recovery (blocked on runtime duration, durable storage and authoritative market-status verification).
+- [x] Add Dhan Cloud upload entrypoint (`main.py`) with account global-variable injection, `requirements.txt`, and a fail-closed initial paper kill switch.
+- [ ] Select and implement a durable event-store adapter; validate process termination/restart and open-position recovery against it before enabling paper entries.
 - [x] Run CI and fixture-based tests; latest current-head CI passed 151 tests and Docker build. Static scope confirms no broker order calls in the Dhan adapters.
 - [ ] Deploy only after user reviews any subscription/hosting cost and explicitly approves activation.
 - [ ] Run paper trading only; real-money execution remains disabled and outside this migration.
@@ -109,3 +110,10 @@ Consequences:
 - Request written clarification from Dhan on whether code 7 is sent on both transitions, how the transition is encoded (if at all), whether it is broadcast across NSE_EQ/NSE_FNO/IDX_I, and whether a reconnect receives the current state. Until answered, this is not an authoritative two-state session-status source.
 
 Official source inspected: https://github.com/dhan-oss/DhanHQ-py/blob/main/src/dhanhq/marketfeed.py (MarketFeed.process_status); Dhan v1 feed description: https://dhanhq.co/docs/v1/live-market-feed/; Dhan v2 feed reference: https://dhanhq.co/docs/v2/live-market-feed/.
+
+
+## Dhan Cloud package handoff
+
+The branch now includes a Python 3.11 upload entrypoint (`main.py`) and root `requirements.txt`. The entrypoint uses Dhan Cloud's documented `{{CLIENT_ID}}` and `{{ACCESS_TOKEN}}` global-variable placeholders and deliberately forces the paper kill switch on. The ZIP must contain the root launcher, requirements file and full `src/nifty_ai_intelligence/` package. It runs the Dhan strategy monitor; the existing Upstox FastAPI dashboard remains a separate service.
+
+The first authenticated run can validate account authentication, current instrument resolution, live feed decoding, 15-minute alignment and option-chain data while new paper entries remain blocked. The outstanding hard gates are still authoritative NSE market status, account-specific Cloud lifecycle/persistence, and an approved durable event store with restart recovery. Do not remove the forced kill switch before those tests pass.
